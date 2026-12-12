@@ -7,7 +7,7 @@ import SearchIsland from '../islands/SearchIsland.vue'
 import ScrollProgressIsland from '../islands/ScrollProgressIsland.vue'
 import LocaleSwitcher from './LocaleSwitcher.astro'
 import Icon from './Icon.astro'
-import { messagesFor, type AuroraLocale } from '../lib/i18n'
+import { messagesFor, localeLabels, type AuroraLocale } from '../lib/i18n'
 
 interface Props { locale?: AuroraLocale; localeLinks?: Partial<Record<AuroraLocale, string>> }
 const {
@@ -87,5 +87,42 @@ const brandSubtitle = config.site.subtitle || 'AURORA 3.0'
       localeLinks={localeLinks}
       messages={messages}
     />
+    <details class="no-js-mobile-nav">
+      <summary class="mobile-menu-trigger" aria-label={messages.openMenu}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" /></svg>
+      </summary>
+      <div class="no-js-mobile-nav__panel">
+        {showLanguageSwitcher && (
+          <nav class="no-js-mobile-nav__locales" aria-label={messages.language}>
+            {locales.map((item) => (
+              <a href={localeLinks[item] || localizedSitePath('/', item)} aria-current={item === locale ? 'page' : undefined}>
+                {localeLabels[item]}
+              </a>
+            ))}
+          </nav>
+        )}
+        <nav class="no-js-mobile-nav__links" aria-label={messages.menu}>
+          {menu.map((item) => (
+            <>
+              {item.href && (
+                <a
+                  href={item.href}
+                  target={item.external ? '_blank' : undefined}
+                  rel={item.external ? 'noopener noreferrer' : undefined}
+                >{item.label}</a>
+              )}
+              {item.children.map((child) => (
+                <a
+                  class="no-js-mobile-nav__child"
+                  href={child.href}
+                  target={child.external ? '_blank' : undefined}
+                  rel={child.external ? 'noopener noreferrer' : undefined}
+                >{child.label}</a>
+              ))}
+            </>
+          ))}
+        </nav>
+      </div>
+    </details>
   </div>
 </header>

@@ -2,10 +2,9 @@
 import type { CollectionEntry } from 'astro:content'
 import { config, profileShapeClass } from '../lib/config'
 import { detectSocialIcon } from '../lib/config-schema'
-import { countWords } from '../lib/content'
+import { cachedPostWordCount, type ResolvedAuthorProfile } from '../lib/authors'
 import { publicAssetPath, tagPath } from '../lib/routing'
 import { collectCategories, collectTags } from '../lib/taxonomy'
-import type { ResolvedAuthorProfile } from '../lib/authors'
 import Icon from './Icon.astro'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { commentHref, demoComments, demoProfile, isDemoBuild } from '../lib/showcase'
@@ -24,7 +23,7 @@ const { posts, locale = 'en', activeAuthor, tocHeadings = [] } = Astro.props
 const messages = messagesFor(locale)
 const allTags = collectTags(posts)
 const tags = allTags.slice(0, 14)
-const siteWords = posts.reduce((sum, post) => sum + countWords(post.body || ''), 0)
+const siteWords = posts.reduce((sum, post) => sum + cachedPostWordCount(post), 0)
 const siteCategories = collectCategories(posts).length
 const showcase = isDemoBuild()
 const author = showcase
@@ -47,7 +46,7 @@ const author = showcase
         href: activeAuthor.href,
         externalHref: activeAuthor.externalHref,
         words: activeAuthor.words,
-        articlesCount: activeAuthor.posts.length || posts.length,
+        articlesCount: activeAuthor.posts.length,
         categoriesCount: activeAuthor.categoriesCount,
         tagsCount: activeAuthor.tagsCount,
       }

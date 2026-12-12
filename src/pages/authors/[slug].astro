@@ -8,7 +8,7 @@ import { collectAuthors, type ResolvedAuthorProfile } from '../../lib/authors'
 import { config } from '../../lib/config'
 import { isLocale, isPublicPost } from '../../lib/content'
 import { messagesFor } from '../../lib/i18n'
-import { authorPath, localizedSitePath } from '../../lib/routing'
+import { buildAuthorLocaleLinks } from '../../lib/locale-links'
 
 export async function getStaticPaths() {
   const posts = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, 'en'))
@@ -21,22 +21,17 @@ export async function getStaticPaths() {
 const { author } = Astro.props as { author: ResolvedAuthorProfile }
 const allPublic = await getCollection('posts', isPublicPost)
 const posts = allPublic.filter((post) => isLocale(post, 'en'))
-const cnAuthors = collectAuthors(allPublic.filter((post) => isLocale(post, 'zh-CN')), 'zh-CN')
-const hasCnAuthor = cnAuthors.some((entry) => entry.slug === author.slug)
 const messages = messagesFor('en')
-const canonical = authorPath(author.slug, 'en')
-const localeLinks = {
-  en: canonical,
-  'zh-CN': hasCnAuthor ? authorPath(author.slug, 'zh-CN') : localizedSitePath('/', 'zh-CN'),
-}
+const { localeLinks, alternateLocaleLinks } = buildAuthorLocaleLinks(allPublic, author.slug, 'en')
 ---
 
 <BaseLayout
   title={`${author.name} · ${messages.author} · ${config.site.title}`}
   description={author.description || config.site.description}
-  canonicalPath={canonical}
+  canonicalPath={`/authors/${author.slug}/`}
   lang="en"
   localeLinks={localeLinks}
+  alternateLocaleLinks={alternateLocaleLinks}
 >
   <section class="taxonomy-page">
     <Breadcrumbs items={[{ label: messages.author }, { label: author.name }]} locale="en" />

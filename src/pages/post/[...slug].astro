@@ -3,45 +3,60 @@ import { getCollection, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import ArticleDetailView from '../../components/ArticleDetailView.astro'
 import { config } from '../../lib/config'
-import { isLocale, isPublicPost, resolveAuthorName, translationFor } from '../../lib/content'
-import { previousNext, excerptFor, selectHomePosts } from '../../lib/posts'
+import { isLocale, isPublicPost, resolveAuthorName } from '../../lib/content'
+import { buildPostLocaleLinks } from '../../lib/locale-links'
 import { ogCardPathForPost } from '../../lib/og-card'
-import { assertNoRouteCollisions, postPath, publicAssetPath, resolvePostPath, routeManifestEntry, sitePath } from '../../lib/routing'
-import type { AuroraLocale } from '../../lib/i18n'
+import { excerptFor, previousNext, selectHomePosts } from '../../lib/posts'
+import { assertNoRouteCollisions, publicAssetPath, resolvePostPath, routeManifestEntry, sitePath } from '../../lib/routing'
 
-const posts = (await getCollection('posts')).filter(isPublicPost)
-const publicEntries = posts.filter((post) => isLocale(post, 'en'))
 export async function getStaticPaths() {
   const entries = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, 'en'))
   assertNoRouteCollisions(entries, 'en')
   return entries.filter((post) => resolvePostPath(post).startsWith('/post/')).map((post) => ({
-    params: { slug: resolvePostPath(post).replace(/^\/post\//, '').replace(/\/$/, '') }, props: { post },
+    params: { slug: resolvePostPath(post).replace(/^\/post\//, '').replace(/\/$/, '') },
+    props: { post },
   }))
 }
+
 const { post } = Astro.props as { post: CollectionEntry<'posts'> }
+const posts = (await getCollection('posts')).filter(isPublicPost)
+const publicEntries = posts.filter((entry) => isLocale(entry, 'en'))
 const ordered = selectHomePosts(publicEntries, config.theme.feature).posts
 const { previous, next } = previousNext(ordered, post)
 const manifest = routeManifestEntry(post)
-const counterpart = translationFor(posts, post, 'zh-CN')
-const localeLinks: Partial<Record<AuroraLocale, string>> = {
-  en: sitePath(manifest.canonicalPath),
-  'zh-CN': counterpart ? postPath(counterpart, { locale: 'zh-CN' }) : sitePath('/cn/'),
-}
-const alternateLocaleLinks = counterpart ? localeLinks : {}
+const { localeLinks, alternateLocaleLinks } = buildPostLocaleLinks(posts, post, 'en')
 const description = post.data.description || excerptFor(post)
 const image = post.data.cover || (config.seo.autoOgImage ? ogCardPathForPost(post, 'en') : '/assets/default-cover.jpg')
 const authorName = resolveAuthorName(post.data.author, config.site.author)
 const jsonLd = {
-  '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.data.title, description,
-  url: new URL(sitePath(manifest.canonicalPath), Astro.site).toString(), datePublished: post.data.date.toISOString(),
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  headline: post.data.title,
+  description,
+  url: new URL(sitePath(manifest.canonicalPath), Astro.site).toString(),
+  datePublished: post.data.date.toISOString(),
   ...(post.data.updated ? { dateModified: post.data.updated.toISOString() } : {}),
-  author: { '@type': 'Person', name: authorName }, image: publicAssetPath(image),
+  author: { '@type': 'Person', name: authorName },
+  image: publicAssetPath(image),
 }
 ---
 
-<BaseLayout title={`${post.data.title} · ${config.site.title}`} description={description} canonicalPath={manifest.canonicalPath}
-  image={image} type="article" author={authorName} published={post.data.date} updated={post.data.updated}
-  keywords={post.data.keywords} tags={post.data.tags} lang={post.data.lang} jsonLd={jsonLd} localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
+<BaseLayout
+  title={`${post.data.title} · ${config.site.title}`}
+  description={description}
+  canonicalPath={manifest.canonicalPath}
+  image={image}
+  type="article"
+  author={authorName}
+  published={post.data.date}
+  updated={post.data.updated}
+  keywords={post.data.keywords}
+  tags={post.data.tags}
+  lang={post.data.lang}
+  jsonLd={jsonLd}
+  localeLinks={localeLinks}
+  alternateLocaleLinks={alternateLocaleLinks}
+>
   <ArticleDetailView
     post={post}
     publicEntries={publicEntries}

@@ -4,37 +4,40 @@ import BaseLayout from '../../layouts/BaseLayout.astro'
 import Pagination from '../../components/Pagination.astro'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
 import { config } from '../../lib/config'
-import { archivePosts, paginate } from '../../lib/posts'
 import { isLocale, isPublicPost } from '../../lib/content'
-import { archivePath, localizedSitePath, postPath } from '../../lib/routing'
+import { formatDisplayDate } from '../../lib/dates'
 import { messagesFor } from '../../lib/i18n'
+import { buildPaginatedArchiveLocaleLinks } from '../../lib/locale-links'
+import { archivePosts, paginate } from '../../lib/posts'
+import { localizedSitePath, postPath } from '../../lib/routing'
 
 export async function getStaticPaths() {
   const archivePageSize = 12
   const posts = archivePosts((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'en')))
   const pageCount = Math.ceil(posts.length / archivePageSize)
-  return Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => ({ params: { page: String(index + 2) }, props: { page: index + 2, pageCount } }))
+  return Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => ({
+    params: { page: String(index + 2) },
+    props: { page: index + 2, pageCount },
+  }))
 }
+
 const locale = 'en' as const
 const messages = messagesFor(locale)
-const posts = archivePosts((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, locale)))
+const allPublicPosts = (await getCollection('posts')).filter(isPublicPost)
+const posts = archivePosts(allPublicPosts.filter((post) => isLocale(post, locale)))
 const archivePageSize = 12
-const { page } = Astro.props
-const pageCount = Astro.props.pageCount as number
+const { page, pageCount } = Astro.props as { page: number; pageCount: number }
 const current = paginate(posts, page, archivePageSize)
-const chinesePosts = archivePosts((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'zh-CN')))
-const chinesePageCount = Math.ceil(chinesePosts.length / archivePageSize)
-const hasChineseCounterpart = page <= chinesePageCount
-const localeLinks = { en: archivePath(page, locale), 'zh-CN': hasChineseCounterpart ? archivePath(page, 'zh-CN') : localizedSitePath('/archives/', 'zh-CN') }
+const { localeLinks, alternateLocaleLinks } = buildPaginatedArchiveLocaleLinks(allPublicPosts, page, archivePageSize)
 ---
 
-<BaseLayout title={`${messages.archives} ${page} · ${config.site.title}`} canonicalPath={archivePath(page, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={hasChineseCounterpart ? localeLinks : {}}>
+<BaseLayout title={`${messages.archives} ${page} · ${config.site.title}`} canonicalPath={`/archives/${page}/`} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   <section class="taxonomy-page">
     <Breadcrumbs items={[{ label: messages.archives, href: localizedSitePath('/archives/', locale) }, { label: String(page) }]} locale={locale} />
     <p class="eyebrow">{messages.timeline}</p>
     <h1 class="page-heading">{messages.archives} <span>· {page}</span></h1>
     <div class="archive-timeline">
-      {current.items.map((post) => <article class="timeline-year timeline-year--single"><div class="timeline-marker" aria-hidden="true"></div><time datetime={post.data.date.toISOString()}>{post.data.date.toLocaleDateString(post.data.lang)}</time><h2><a href={postPath(post, { locale })}>{post.data.title}</a></h2><p>{post.data.description}</p></article>)}
+      {current.items.map((post) => <article class="timeline-year timeline-year--single"><div class="timeline-marker" aria-hidden="true"></div><time datetime={post.data.date.toISOString()}>{formatDisplayDate(post.data.date, post.data.lang)}</time><h2><a href={postPath(post, { locale })}>{post.data.title}</a></h2><p>{post.data.description}</p></article>)}
     </div>
     <Pagination page={page} pageCount={pageCount} kind="archive" locale={locale} />
   </section>

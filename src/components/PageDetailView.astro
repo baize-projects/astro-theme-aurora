@@ -9,8 +9,9 @@ import TocIsland from '../islands/TocIsland.vue'
 import MermaidIsland from '../islands/MermaidIsland.vue'
 import RichEmbedIsland from '../islands/RichEmbedIsland.vue'
 import { config } from '../lib/config'
+import { normalizeCommentPath } from '../lib/comments'
 import { countWords, hasCodeBlocks, readingMinutes } from '../lib/content'
-import { localizedSitePath, normalizeRoutePath, sitePath, withoutBase } from '../lib/routing'
+import { resolveInternalHref, sitePath, withoutBase } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { safeExternalUrl } from '../lib/urls'
 
@@ -27,7 +28,7 @@ const { Content, headings } = await render(page)
 const messages = messagesFor(locale)
 const body = page.body || ''
 const hasCode = hasCodeBlocks(body)
-const hasMermaid = /```mermaid\b/i.test(body)
+const hasMermaid = /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*mermaid\b/im.test(body)
 const hasEmbeds = /:::[ \t]*(?:youtube|bilibili|codepen)\b/i.test(body)
 const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
 const minutes = readingMinutes(body)
@@ -40,14 +41,14 @@ const navbarItems = page.data.navbar.flatMap((entry) => {
     const safe = safeExternalUrl(entry.href)
     return safe ? [{ label: entry.label, href: safe, external: true }] : []
   }
-  if (entry.href.startsWith('#')) return [{ label: entry.label, href: entry.href, external: false }]
-  if (entry.href.startsWith('/')) return [{ label: entry.label, href: localizedSitePath(entry.href, locale), external: false }]
+  if (entry.href.startsWith('#') || entry.href.startsWith('?')) return [{ label: entry.label, href: entry.href, external: false }]
+  if (entry.href.startsWith('/')) return [{ label: entry.label, href: resolveInternalHref(entry.href, locale), external: false }]
   return []
 })
 const hasPageRail = navbarItems.length > 0 || tocHeadings.length > 0
 const currentPath = withoutBase(Astro.url.pathname)
 const commentId = page.data.commentId || (locale === 'en' ? page.data.legacyUid : `${page.data.legacyUid}:${locale}`)
-const commentPath = normalizeRoutePath(page.data.commentPath || canonicalPath)
+const commentPath = normalizeCommentPath(page.data.commentPath || canonicalPath)
 ---
 
 <article class:list={['article-shell', 'page-detail-shell', extraClass]}>
@@ -69,8 +70,8 @@ const commentPath = normalizeRoutePath(page.data.commentPath || canonicalPath)
         </div>
       )}
       {hasCode && <CodeCopyIsland client:load messages={messages} />}
-      {hasMermaid && <MermaidIsland client:visible cdnMode={config.siteMeta.cdn} />}
-      {hasEmbeds && <RichEmbedIsland client:visible loadLabel={messages.loadEmbed} />}
+      {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
+      {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
       {hasImages && <LightboxIsland client:load messages={messages} />}
       <div class="post-html"><Content /></div>
       <Comments

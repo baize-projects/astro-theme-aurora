@@ -88,9 +88,18 @@
 .search-footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem 1rem; background: var(--background-secondary); color: var(--text-dim); font-size: .68rem; }
 .search-footer__hints { display: inline-flex; align-items: center; gap: .38rem; }
 .search-kbd { display: inline-block; padding: .08rem .35rem; border-radius: .25rem; background: var(--search-modal-key-gradient); box-shadow: var(--search-modal-key-shadow); color: var(--text-normal); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .64rem; line-height: 1.4; }
-.search-modal { position: fixed; z-index: 1100; inset: 0; padding: 6rem 1rem 1rem; background: var(--background-blur, rgba(13, 11, 18, .72)); backdrop-filter: blur(14px); }
+.search-modal { position: fixed; z-index: 1100; inset: 0; width: 100vw; max-width: none; height: 100vh; max-height: none; margin: 0; border: 0; padding: 6rem 1rem 1rem; background: var(--background-blur, rgba(13, 11, 18, .72)); color: var(--text-normal); backdrop-filter: blur(14px); }
+.search-modal::backdrop { background: transparent; }
 .search-modal .search-container { width: min(100%, 42rem); max-height: calc(100vh - 7rem); margin: 0 auto; }
 .search-modal .search-results { max-height: min(30rem, calc(100vh - 17rem)); overflow-y: auto; scrollbar-width: thin; }
+.search-close-btn { color: var(--text-dim); }
+.search-close-btn:hover { color: var(--text-bright); }
+html.no-js .search-page .search-container { display: none; }
+.search-nojs-directory { display: grid; gap: 1.5rem; margin-top: 1rem; }
+.search-nojs-shortcuts { display: flex; flex-wrap: wrap; gap: .6rem; }
+.search-nojs-block h2 { margin: 0 0 .75rem; color: var(--text-bright); font-size: 1.15rem; }
+.search-nojs-posts { display: grid; gap: .5rem; margin: 0; padding: 1.25rem 1.5rem 1.25rem 2.5rem; border-radius: 1rem; background: var(--background-secondary); box-shadow: var(--accent-shadow); }
+.search-nojs-posts a { color: var(--text-bright); font-weight: 700; }
 
 /* The upstream links page uses a gradient-framed hexagonal avatar wall. */
 .links-page { width: min(100%, 1100px); margin: 1.5rem auto 0; }

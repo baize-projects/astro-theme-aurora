@@ -2,18 +2,20 @@
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
-import { activeLocales, config } from '../../lib/config'
-import { collectTags } from '../../lib/taxonomy'
+import { config } from '../../lib/config'
 import { isLocale, isPublicPost } from '../../lib/content'
-import { localizedSitePath, tagPath } from '../../lib/routing'
-import { messagesFor, type AuroraLocale } from '../../lib/i18n'
+import { messagesFor } from '../../lib/i18n'
+import { buildStaticLocaleLinks } from '../../lib/locale-links'
+import { tagPath } from '../../lib/routing'
+import { collectTags } from '../../lib/taxonomy'
+
 const locale = 'en' as const
 const messages = messagesFor(locale)
 const tags = collectTags((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, locale)))
-const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/tags/', item)])) as Partial<Record<AuroraLocale, string>>
+const { localeLinks, alternateLocaleLinks } = buildStaticLocaleLinks('/tags/', true)
 ---
 
-<BaseLayout title={`${messages.tags} · ${config.site.title}`} canonicalPath="/tags/" lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
+<BaseLayout title={`${messages.tags} · ${config.site.title}`} canonicalPath="/tags/" lang={locale} localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   <section class="taxonomy-page">
     <Breadcrumbs items={[{ label: messages.tags }]} locale={locale} />
     <p class="eyebrow">{messages.taxonomy}</p><h1 class="page-heading">{messages.tags}</h1>

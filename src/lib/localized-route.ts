@@ -3,13 +3,19 @@ import { collectAuthors, type ResolvedAuthorProfile } from './authors.ts'
 import { config } from './config.ts'
 import { isLocale, isPublicPost, resolveAuthorName, translationFor } from './content.ts'
 import { type AuroraLocale } from './i18n.ts'
+import {
+  buildAuthorLocaleLinks,
+  buildCategoryLocaleLinks,
+  buildCustomPageLocaleLinks,
+  buildPostLocaleLinks,
+  buildStaticLocaleLinks,
+  buildTagLocaleLinks,
+} from './locale-links.ts'
+import { ogCardPathForPost } from './og-card.ts'
 import { excerptFor, previousNext, selectHomePosts } from './posts.ts'
 import {
   assertNoRouteCollisions,
-  authorPath,
-  customPagePath,
   localePath,
-  localizedSitePath,
   normalizeRoutePath,
   postAliasesForLocale,
   publicAssetPath,
@@ -25,7 +31,9 @@ export type Post = CollectionEntry<'posts'>
 export type Page = CollectionEntry<'pages'>
 
 export function pageSlug(page: Page): string {
-  return page.data.slug || page.id.replace(/\.md$/i, '')
+  const normalized = page.id.replace(/\\/g, '/').replace(/\.md$/i, '')
+  const base = normalized.split('/').filter(Boolean).pop() || normalized
+  return page.data.slug || base
 }
 
 export function isAboutPage(page: Page): boolean {
@@ -112,11 +120,10 @@ export function resolveLocalizedRoute(
   siteOrigin: URL | undefined,
   locale: AuroraLocale = 'zh-CN',
 ): ResolvedLocalizedRoute {
-  const otherLocale: AuroraLocale = 'en'
   const path = normalizeRoutePath(`/${rawParamPath || ''}`)
-  const posts = allPosts.filter(isPublicPost).filter((entry) => isLocale(entry, locale))
+  const allPublicPosts = allPosts.filter(isPublicPost)
+  const posts = allPublicPosts.filter((entry) => isLocale(entry, locale))
   assertNoRouteCollisions(posts, locale)
-  const englishPosts = allPosts.filter(isPublicPost).filter((entry) => isLocale(entry, otherLocale))
   const publicPages = allPages.filter(isPublicPost)
   const pages = publicPages.filter((entry) => isLocale(entry, locale))
   const tags = collectTags(posts)
@@ -155,10 +162,10 @@ export function resolveLocalizedRoute(
   const matchedPost = routeMap.get(path)
   const post = matchedPost?.post
   const isAlias = matchedPost?.isAlias ?? false
-  const counterpart = post ? translationFor(allPosts.filter(isPublicPost), post, otherLocale) : undefined
   const manifest = post ? routeManifestEntryForLocale(post, locale) : undefined
   const description = post ? post.data.description || excerptFor(post) : undefined
   const authorName = post ? resolveAuthorName(post.data.author, config.site.author) : undefined
+  const postImage = post ? (post.data.cover || (config.seo.autoOgImage ? ogCardPathForPost(post, locale) : undefined)) : undefined
   const jsonLd = post && manifest ? {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
@@ -168,50 +175,25 @@ export function resolveLocalizedRoute(
     datePublished: post.data.date.toISOString(),
     ...(post.data.updated ? { dateModified: post.data.updated.toISOString() } : {}),
     author: { '@type': 'Person', name: authorName },
-    ...(post.data.cover ? { image: publicAssetPath(post.data.cover) } : {}),
+    ...(postImage ? { image: publicAssetPath(postImage) } : {}),
   } : undefined
 
   const defaultCurrentPath = localePath(path, locale)
-  const counterpartPath = counterpart ? routeManifestEntryForLocale(counterpart, otherLocale).canonicalPath : undefined
-  const localeLinks: Partial<Record<AuroraLocale, string>> = {
-    en: counterpartPath ? sitePath(counterpartPath) : localizedSitePath('/', otherLocale),
-    [locale]: sitePath(manifest?.canonicalPath || defaultCurrentPath),
-  }
-  const alternateLocaleLinks: Partial<Record<AuroraLocale, string>> = counterpartPath
-    ? { en: sitePath(counterpartPath), [locale]: sitePath(manifest?.canonicalPath || defaultCurrentPath) }
-    : (isSearch || isTags || isCategories || isAbout || isLinks || isMoments || Boolean(pageEntry) || Boolean(tag) || Boolean(category) || Boolean(authorProfile)
-      ? { [locale]: sitePath(defaultCurrentPath) }
-      : {})
-
-  const hasEnglishTag = Boolean(tag && collectTags(englishPosts).some((item) => item.slug === tag.slug))
-  const hasEnglishCategory = Boolean(category && collectCategories(englishPosts).some((item) => item.slug === category.slug))
-  const hasEnglishAuthor = Boolean(authorProfile && collectAuthors(englishPosts, 'en').some((item) => item.slug === authorProfile.slug))
-  if (tag && hasEnglishTag) {
-    localeLinks.en = sitePath(`/tags/${tag.slug}/`)
-    alternateLocaleLinks.en = localeLinks.en
+  let resolvedLinks = buildStaticLocaleLinks(path, false)
+  if (post) {
+    resolvedLinks = buildPostLocaleLinks(allPublicPosts, post, locale)
   } else if (tag) {
-    localeLinks.en = localizedSitePath('/tags/', otherLocale)
-  }
-  if (category && hasEnglishCategory) {
-    localeLinks.en = sitePath(`/categories/${category.slug}/`)
-    alternateLocaleLinks.en = localeLinks.en
+    resolvedLinks = buildTagLocaleLinks(allPublicPosts, tag.slug, locale)
   } else if (category) {
-    localeLinks.en = localizedSitePath('/categories/', otherLocale)
-  }
-  if (authorProfile && hasEnglishAuthor) {
-    localeLinks.en = authorPath(authorProfile.slug, otherLocale)
-    alternateLocaleLinks.en = localeLinks.en
-  }
-  if (pageEntry) {
-    const englishPage = findPageCounterpart(publicPages, pageEntry, otherLocale)
-    if (englishPage) {
-      localeLinks.en = customPagePath(pageSlug(englishPage), otherLocale)
-      alternateLocaleLinks.en = localeLinks.en
-    }
-  }
-  if (isSearch || isTags || isCategories || isAbout || isLinks || isMoments) {
-    localeLinks.en = sitePath(path)
-    alternateLocaleLinks.en = localeLinks.en
+    resolvedLinks = buildCategoryLocaleLinks(allPublicPosts, category.slug, locale)
+  } else if (authorProfile) {
+    resolvedLinks = buildAuthorLocaleLinks(allPublicPosts, authorProfile.slug, locale)
+  } else if (pageEntry) {
+    resolvedLinks = buildCustomPageLocaleLinks(publicPages, pageEntry, locale)
+  } else if (isSearch || isTags || isCategories || isAbout || isLinks || isMoments) {
+    resolvedLinks = buildStaticLocaleLinks(path, true)
+  } else if (isNotFound) {
+    resolvedLinks = buildStaticLocaleLinks('/404/', false)
   }
 
   const ordered = selectHomePosts(posts, config.theme.feature).posts
@@ -242,8 +224,8 @@ export function resolveLocalizedRoute(
     manifest,
     description,
     jsonLd,
-    localeLinks,
-    alternateLocaleLinks,
+    localeLinks: resolvedLinks.localeLinks,
+    alternateLocaleLinks: resolvedLinks.alternateLocaleLinks,
     navigation,
   }
 }

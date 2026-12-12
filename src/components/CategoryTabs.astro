@@ -20,5 +20,5 @@ const allCount = totalCount ?? categories.reduce((sum, item) => sum + item.count
       </a>
     ))}
   </nav>
-  <CategoryTabsIsland client:idle expandLabel={messages.expandCategories} collapseLabel={messages.collapseCategories} />
+  <CategoryTabsIsland client:idle expandLabel={messages.expandCategories} collapseLabel={messages.collapseCategories} totalCount={allCount} />
 </div>

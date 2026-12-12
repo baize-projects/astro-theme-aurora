@@ -36,13 +36,16 @@ const sharedSchema = z.object({
   data: z.unknown().optional(), demo: booleanLike, rss: booleanLike, sitemap: booleanLike,
 }).passthrough()
 
+const stableEntryId = ({ entry }: { entry: string }): string =>
+  entry.replace(/\\/g, '/').replace(/\.md$/i, '')
+
 const posts = defineCollection({
-  loader: glob({ pattern: '**/*.md', base: './src/content/posts' }),
+  loader: glob({ pattern: '**/*.md', base: './src/content/posts', generateId: stableEntryId }),
   schema: sharedSchema.transform((value) => normalizeLegacyData(value, 'post')),
 })
 
 const pages = defineCollection({
-  loader: glob({ pattern: '**/*.md', base: './src/content/pages' }),
+  loader: glob({ pattern: '**/*.md', base: './src/content/pages', generateId: stableEntryId }),
   schema: sharedSchema.transform((value) => normalizeLegacyData(value, 'page')),
 })
 

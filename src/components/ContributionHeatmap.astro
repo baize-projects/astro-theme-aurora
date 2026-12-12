@@ -1,5 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content'
+import { civilDateUtcEpoch, formatCivilDateIso } from '../lib/dates'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -11,18 +12,17 @@ const { posts, locale = 'en' } = Astro.props
 const messages = messagesFor(locale)
 
 const countsByDay = new Map<string, number>()
-let latestTimestamp = Date.now()
+let latestCivilUtc = civilDateUtcEpoch(new Date())
 for (const post of posts) {
-  const iso = post.data.date.toISOString().slice(0, 10)
+  const iso = formatCivilDateIso(post.data.date)
   countsByDay.set(iso, (countsByDay.get(iso) || 0) + 1)
-  if (post.data.date.getTime() > latestTimestamp) latestTimestamp = post.data.date.getTime()
+  const postCivilUtc = civilDateUtcEpoch(post.data.date)
+  if (postCivilUtc > latestCivilUtc) latestCivilUtc = postCivilUtc
 }
 
-const endDate = new Date(latestTimestamp)
-const endUtc = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate())
 // Align grid end to Saturday of that week so columns are full Sunday..Saturday weeks.
-const endDayOfWeek = new Date(endUtc).getUTCDay()
-const alignedEndUtc = endUtc + (6 - endDayOfWeek) * 86400000
+const endDayOfWeek = new Date(latestCivilUtc).getUTCDay()
+const alignedEndUtc = latestCivilUtc + (6 - endDayOfWeek) * 86400000
 const weeksCount = 52
 const totalCells = weeksCount * 7
 const startUtc = alignedEndUtc - (totalCells - 1) * 86400000

@@ -17,6 +17,8 @@ const MAX_RECENT = 6
 const props = withDefaults(defineProps<Props>(), { overlay: false, searchHref: '/search/', locale: 'en' })
 const inputId = props.overlay ? 'aurora-header-search-input' : 'aurora-page-search-input'
 const open = ref(!props.overlay)
+const triggerRef = ref<HTMLAnchorElement>()
+const dialogRef = ref<HTMLDialogElement>()
 const searchInput = ref<HTMLInputElement>()
 const query = ref('')
 const results = ref<SearchResultItem[]>([])
@@ -27,6 +29,7 @@ const error = ref('')
 let searchId = 0
 let previousBodyOverflow = ''
 let bodyLocked = false
+let openerElement: HTMLElement | null = null
 
 function loadRecentSearches() {
   try {
@@ -72,17 +75,62 @@ function unlockBody() {
 }
 
 async function openSearch() {
+  openerElement = document.activeElement instanceof HTMLElement ? document.activeElement : (triggerRef.value ?? null)
   loadRecentSearches()
   open.value = true
   lockBody()
   await nextTick()
+  if (props.overlay && dialogRef.value && !dialogRef.value.open) {
+    dialogRef.value.showModal()
+  }
   searchInput.value?.focus()
 }
 
-function closeSearch() {
-  if (props.overlay) {
-    open.value = false
-    unlockBody()
+function restoreOpenerFocus() {
+  const target = openerElement && openerElement.isConnected ? openerElement : triggerRef.value
+  openerElement = null
+  target?.focus()
+}
+
+function closeSearch(restoreFocus = true) {
+  if (!props.overlay) return
+  if (dialogRef.value?.open) {
+    dialogRef.value.close()
+  }
+  open.value = false
+  unlockBody()
+  if (restoreFocus) {
+    void nextTick(() => restoreOpenerFocus())
+  }
+}
+
+function onDialogClose(event: Event) {
+  if (event.target !== dialogRef.value) return
+  open.value = false
+  unlockBody()
+  void nextTick(() => restoreOpenerFocus())
+}
+
+function onDialogBackdropClick(event: MouseEvent) {
+  if (event.target === dialogRef.value) {
+    closeSearch(true)
+  }
+}
+
+function onDialogKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Tab' || !dialogRef.value) return
+  const focusables = [...dialogRef.value.querySelectorAll<HTMLElement>(
+    'input:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+  )].filter((el) => el.offsetParent !== null)
+  if (focusables.length === 0) return
+  const first = focusables[0]
+  const last = focusables[focusables.length - 1]
+  if (event.shiftKey && (document.activeElement === first || !dialogRef.value.contains(document.activeElement))) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
   }
 }
 
@@ -93,6 +141,7 @@ function clearSearch() {
   selectedIndex.value = -1
   error.value = ''
   loading.value = false
+  searchInput.value?.focus()
 }
 
 async function applyRecentSearch(term: string) {
@@ -104,7 +153,7 @@ async function applyRecentSearch(term: string) {
 
 function onResultClick() {
   saveRecentSearch(query.value)
-  closeSearch()
+  closeSearch(false)
 }
 
 function onInputKeydown(event: KeyboardEvent) {
@@ -119,14 +168,15 @@ function onInputKeydown(event: KeyboardEvent) {
     event.preventDefault()
     const target = results.value[selectedIndex.value]
     saveRecentSearch(query.value)
-    closeSearch()
+    closeSearch(false)
     window.location.href = target.url
   }
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && open.value) {
-    closeSearch()
+  if (event.key === 'Escape' && props.overlay && open.value) {
+    event.preventDefault()
+    closeSearch(true)
     return
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -137,7 +187,7 @@ function onGlobalKeydown(event: KeyboardEvent) {
       pageInput.focus()
       return
     }
-    if (open.value) closeSearch()
+    if (open.value) closeSearch(true)
     else void openSearch()
   }
 }
@@ -149,6 +199,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onGlobalKeydown)
+  if (dialogRef.value?.open) dialogRef.value.close()
   unlockBody()
 })
 
@@ -181,11 +232,87 @@ async function search() {
 </script>
 
 <template>
-  <a v-if="props.overlay" data-dia="search" class="header-control header-search-trigger" :href="props.searchHref" :aria-label="props.messages.openSearch" @click.prevent="openSearch">
+  <a
+    v-if="props.overlay"
+    ref="triggerRef"
+    data-dia="search"
+    class="header-control header-search-trigger"
+    :href="props.searchHref"
+    :aria-label="props.messages.openSearch"
+    @click.prevent="openSearch"
+  >
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" /></svg>
   </a>
-  <div v-if="!props.overlay || open" :class="{ 'search-modal': props.overlay }" :aria-hidden="props.overlay && !open" :role="props.overlay ? 'dialog' : undefined" :aria-modal="props.overlay ? 'true' : undefined" :aria-label="props.messages.search" @click.self="closeSearch">
+
+  <dialog
+    v-if="props.overlay && open"
+    ref="dialogRef"
+    class="search-modal"
+    :aria-label="props.messages.search"
+    @close="onDialogClose"
+    @click="onDialogBackdropClick"
+    @keydown="onDialogKeydown"
+  >
     <div class="search-island search-container" @click.stop>
+      <form class="search-form" @submit.prevent>
+        <label class="sr-only" :for="inputId">{{ props.messages.search }}</label>
+        <input
+          :id="inputId"
+          ref="searchInput"
+          v-model="query"
+          class="search-input search-box"
+          type="search"
+          autocomplete="off"
+          :placeholder="props.messages.searchPlaceholder"
+          :aria-label="props.messages.search"
+          @input="search"
+          @keydown="onInputKeydown"
+        />
+        <button v-if="query" class="search-btn" type="button" :aria-label="props.messages.clearSearch" @click="clearSearch"><span aria-hidden="true">⌫</span></button>
+        <button class="search-btn" type="submit" :aria-label="props.messages.search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="m16 16 5 5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" /></svg></button>
+        <button class="search-btn search-close-btn" type="button" :aria-label="props.messages.close" :title="props.messages.close" @click="closeSearch(true)"><span aria-hidden="true">×</span></button>
+      </form>
+      <div v-if="!query && !loading && recentSearches.length > 0" class="search-recent">
+        <div class="search-recent__header">
+          <span>{{ props.messages.recentSearches }}</span>
+          <button type="button" class="search-recent__clear" @click="clearRecentSearches">{{ props.messages.clearHistory }}</button>
+        </div>
+        <div class="search-recent__chips">
+          <span v-for="term in recentSearches" :key="term" class="search-recent__chip">
+            <button type="button" class="search-recent__apply" @click="applyRecentSearch(term)">{{ term }}</button>
+            <button type="button" class="search-recent__remove" :aria-label="`${props.messages.clearHistory} ${term}`" @click="removeRecentSearch(term)">×</button>
+          </span>
+        </div>
+      </div>
+      <p v-else-if="!query && !loading" class="search-startscreen">{{ props.messages.searchStart }}</p>
+      <p v-if="loading" class="search-state">{{ props.messages.searching }}</p><p v-else-if="error" class="search-state">{{ error }}</p>
+      <div class="search-results" aria-live="polite">
+        <a
+          v-for="(result, index) in results"
+          :key="result.url"
+          :class="['search-result', { 'is-selected': index === selectedIndex }]"
+          :href="result.url"
+          @mouseenter="selectedIndex = index"
+          @click="onResultClick"
+        >
+          <div class="search-hit-container"><span class="search-hit-icon">›</span><span class="search-hit-content-wrapper"><strong class="search-hit-title">{{ result.title }}</strong><span class="search-hit-path" v-html="result.excerpt"></span></span><span class="search-hit-action">→</span></div>
+        </a>
+        <p v-if="query && !loading && !error && results.length === 0" class="search-state">{{ props.messages.noResults }}</p>
+      </div>
+      <footer class="search-footer">
+        <span>{{ props.messages.pagefindIndex }}</span>
+        <span class="search-footer__hints">
+          <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+          <kbd class="search-kbd" aria-hidden="true">↑↓</kbd>
+          <kbd class="search-kbd" aria-hidden="true">ESC</kbd>
+          <span>{{ props.messages.typeToSearch }}</span>
+        </span>
+      </footer>
+    </div>
+  </dialog>
+
+  <div v-else-if="!props.overlay">
+    <div class="search-island search-container">
       <form class="search-form" @submit.prevent>
         <label class="sr-only" :for="inputId">{{ props.messages.search }}</label>
         <input

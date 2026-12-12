@@ -1,11 +1,15 @@
 export type { PostEntry, RouteManifestEntry, RouteMode, RouteOptions } from './routing/types.ts'
 export {
   assetPath,
+  configuredPathSlugMode,
+  currentBaseUrl,
   localeFromPath,
   localePath,
   localizedSitePath,
   normalizeRoutePath,
+  prefixLogicalBase,
   publicAssetPath,
+  resolveInternalHref,
   sitePath,
   stripLocalePath,
   withBase,

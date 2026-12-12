@@ -1,9 +1,9 @@
-import { messagesFor, type AuroraLocale } from './i18n'
-import { localizedSitePath } from './routing'
-import { loadAuroraConfig, type AuroraConfig } from './config-loader'
-import { demoProfile } from './showcase'
+import { messagesFor, type AuroraLocale } from './i18n.ts'
+import { localizedSitePath, resolveInternalHref } from './routing.ts'
+import { loadAuroraConfig, type AuroraConfig } from './config-loader.ts'
+import { demoProfile } from './showcase.ts'
 
-export type { AuroraConfig } from './config-loader'
+export type { AuroraConfig } from './config-loader.ts'
 
 /** Parsed once per build process; Astro components only consume normalized values. */
 const loadedConfig = loadAuroraConfig()
@@ -59,7 +59,7 @@ function resolveNavHref(href: string, locale: AuroraLocale, explicitExternal?: b
   if (!href) return { href: '', external: false }
   const isExternal = explicitExternal ?? /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)
   if (isExternal) return { href, external: true }
-  return { href: localizedSitePath(href, locale), external: false }
+  return { href: resolveInternalHref(href, locale), external: false }
 }
 
 export function menuFor(locale: AuroraLocale): ResolvedMenuItem[] {
@@ -102,13 +102,19 @@ export function footerLinksFor(locale: AuroraLocale) {
 }
 
 export function activeLocales(): AuroraLocale[] {
+  if (!config.site.multiLanguage) return ['en']
   return [...config.i18n.locales]
 }
 
 export function nonDefaultLocales(): Exclude<AuroraLocale, 'en'>[] {
+  if (!config.site.multiLanguage) return []
   return config.i18n.locales.filter((item): item is Exclude<AuroraLocale, 'en'> => item !== 'en')
 }
 
 export function profileShapeClass(): string {
   return config.theme.profileShape === 'diamond' ? 'diamond-avatar' : `profile-shape-${config.theme.profileShape}`
 }
+
+// Compile-time check (P2-04): DeepReadonly preserves 3-tuple arity on theme.gradient.
+const _gradientTupleCheck: readonly [string, string, string] = config.theme.gradient
+void _gradientTupleCheck

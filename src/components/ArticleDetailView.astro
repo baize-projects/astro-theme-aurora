@@ -18,13 +18,14 @@ import { config } from '../lib/config'
 import {
   countWords,
   hasCodeBlocks,
+  hasMermaidBlocks,
   readingMinutes,
   sanitizeMarkdownForShare,
 } from '../lib/content'
 import { excerptFor } from '../lib/posts'
 import { recommendRelatedPosts } from '../lib/related-posts'
 import { collectSeriesPosts } from '../lib/series'
-import { postPath, publicAssetPath, sitePath, type RouteManifestEntry } from '../lib/routing'
+import { currentBaseUrl, postPath, publicAssetPath, sitePath, type RouteManifestEntry } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -52,9 +53,8 @@ const messages = messagesFor(locale)
 const description = post.data.description || excerptFor(post)
 const image = post.data.cover || '/assets/default-cover.jpg'
 const body = post.body || ''
-const shareableMarkdown = sanitizeMarkdownForShare(body)
 const hasCode = hasCodeBlocks(body)
-const hasMermaid = /```mermaid\b/i.test(body)
+const hasMermaid = hasMermaidBlocks(body)
 const hasEmbeds = /:::[ \t]*(?:youtube|bilibili|codepen)\b/i.test(body)
 const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
 const authorProfile = resolvePostAuthor(post.data.author, publicEntries, locale)
@@ -76,7 +76,21 @@ const sponsorMethods = config.sponsor.methods.map((method) => ({
   url: method.url,
   color: method.color,
 }))
-const showShareBar = config.article.share.enabled || (config.sponsor.enabled && sponsorMethods.length > 0)
+const shareEnabled = config.article.share.enabled
+const enableCopyMarkdown = shareEnabled && config.article.share.copyMarkdown
+const enableAiSummary = shareEnabled && config.article.share.aiSummary
+const enableQrCode = shareEnabled && config.article.share.qrcode
+const needsMarkdownExport = enableCopyMarkdown || enableAiSummary
+const encodedShareMarkdown = needsMarkdownExport
+  ? Buffer.from(
+      sanitizeMarkdownForShare(body, {
+        origin: Astro.site || config.site.url,
+        baseUrl: currentBaseUrl(),
+      }),
+      'utf8',
+    ).toString('base64')
+  : ''
+const showShareBar = shareEnabled || (config.sponsor.enabled && sponsorMethods.length > 0)
 const commentsActive = Boolean(post.data.comments && config.comments.enabled)
 const valineVisitor = config.comments.provider === 'valine' && config.comments.valine.visitor
 const walineVisitor = config.comments.provider === 'waline' && Boolean(config.comments.waline.serverUrl)
@@ -162,10 +176,11 @@ const showViewsBadge = valineVisitor || walineVisitor || twikooVisitor || busuan
           client:idle
           title={post.data.title}
           canonicalUrl={canonicalAbsoluteUrl}
-          rawMarkdown={shareableMarkdown}
-          enableCopyMarkdown={config.article.share.enabled && config.article.share.copyMarkdown}
-          enableAiSummary={config.article.share.enabled && config.article.share.aiSummary}
-          enableQrCode={config.article.share.enabled && config.article.share.qrcode}
+          encodedMarkdown={encodedShareMarkdown}
+          shareEnabled={shareEnabled}
+          enableCopyMarkdown={enableCopyMarkdown}
+          enableAiSummary={enableAiSummary}
+          enableQrCode={enableQrCode}
           sponsorEnabled={config.sponsor.enabled}
           sponsorMethods={sponsorMethods}
           labels={{

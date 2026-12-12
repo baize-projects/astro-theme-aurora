@@ -26,14 +26,32 @@ interface PagefindSearchResponse {
 }
 
 export interface PagefindModule {
+  options?: (opts: { basePath?: string; baseUrl?: string; language?: string }) => Promise<void>
+  init?: () => Promise<void>
+  destroy?: () => Promise<void>
   mergeIndex: (path: string, options: { language: string; baseUrl: string }) => Promise<void>
-  search: (value: string) => Promise<PagefindSearchResponse>
+  search: (value: string, options?: { language?: string }) => Promise<PagefindSearchResponse>
 }
 
 const moduleCache = new Map<string, Promise<PagefindModule>>()
 
 export function pagefindBasePath(base: string): string {
   return `${base.replace(/\/$/, '')}/pagefind/` || '/pagefind/'
+}
+
+function matchPagefindLanguage(available: string[], locale: AuroraLocale): string | undefined {
+  const wanted = locale.toLowerCase()
+  const exact = available.find((lang) => lang.toLowerCase() === wanted)
+  if (exact) return exact
+  // Never cross-match zh-cn and zh-tw; only allow generic 'zh' fallback for zh-CN, or non-Chinese primary subtags.
+  if (wanted === 'zh-cn') {
+    return available.find((lang) => lang.toLowerCase() === 'zh')
+  }
+  if (wanted.startsWith('zh-')) {
+    return undefined
+  }
+  const primary = wanted.split('-')[0]
+  return available.find((lang) => lang.toLowerCase().split('-')[0] === primary)
 }
 
 export function loadPagefindIndex(base: string, locale: AuroraLocale): Promise<PagefindModule> {
@@ -51,14 +69,20 @@ export function loadPagefindIndex(base: string, locale: AuroraLocale): Promise<P
     const languages = Object.keys(languageInfo)
     if (languages.length === 0) throw new Error('Pagefind did not publish any language indexes.')
 
-    const pagefindUrl = new URL(`${basePath}pagefind.js`, window.location.origin).href
-    const index = await import(/* @vite-ignore */ pagefindUrl) as PagefindModule
-    const wanted = locale.toLowerCase()
-    const selected = languages.find((language) => language === wanted)
-      || languages.find((language) => language.split('-')[0] === wanted.split('-')[0])
+    const selected = matchPagefindLanguage(languages, locale)
     if (!selected) throw new Error(`Pagefind index is missing locale ${locale}.`)
-    // pagefind.js selects the index from <html lang>. Do not merge the other
-    // locale: search results must remain inside the current language section.
+
+    // Import with a per-language query key so each locale gets an isolated Pagefind singleton instance
+    // even across soft client-side navigations without page reload.
+    const pagefindUrl = new URL(`${basePath}pagefind.js`, window.location.origin)
+    pagefindUrl.searchParams.set('lang', selected)
+    const index = await import(/* @vite-ignore */ pagefindUrl.href) as PagefindModule
+    if (typeof index.options === 'function') {
+      await index.options({ basePath, language: selected })
+    }
+    if (typeof index.init === 'function') {
+      await index.init()
+    }
     return index
   })()
 

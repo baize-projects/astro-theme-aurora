@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { legacyUid } from '../src/lib/legacy-identity.ts'
-import { categorySlug, countWords, normalizeLegacyData, sanitizeMarkdownForShare, slugify } from '../src/lib/content.ts'
+import { categorySlug, countWords, hasMermaidBlocks, normalizeLegacyData, sanitizeMarkdownForShare, slugify } from '../src/lib/content.ts'
 import { commentIdentity, commentIdentityAliases, normalizeCommentPath } from '../src/lib/comments.ts'
 import { legacyGitalkIdentity, legacyGitalkIdentityAliases } from '../src/lib/migration/gitalk.ts'
-import { assertNoRouteCollisions, authorPath, localeFromPath, postSlug, stripLocalePath } from '../src/lib/routing.ts'
+import { assetPath, assertNoRouteCollisions, authorPath, localeFromPath, postAliases, postAliasesForLocale, postSlug, resolveInternalHref, resolvePostPath, routeManifestEntry, stripLocalePath } from '../src/lib/routing.ts'
 import { paginate, selectHomePosts } from '../src/lib/posts.ts'
 import { normalizeLocale } from '../src/lib/i18n.ts'
 import { rehypeSecurity } from '../src/lib/rehype-security.ts'
@@ -13,7 +13,11 @@ import { rehypeBasePath } from '../src/lib/rehype-base-path.ts'
 import { remarkAurora } from '../src/lib/remark-aurora.ts'
 import { collectSeriesPosts } from '../src/lib/series.ts'
 import { recommendRelatedPosts } from '../src/lib/related-posts.ts'
-import { generateQrMatrix, renderQrSvg } from '../src/lib/qrcode.ts'
+import { VERSIONS_L, canEncodeQr, decodeQrMatrixBytes, evaluateQrPenalty, generateQrMatrix, renderQrSvg } from '../src/lib/qrcode.ts'
+import { parseHighlightSet } from '../src/lib/shiki-aurora.ts'
+import { collectAuthors } from '../src/lib/authors.ts'
+import { civilDateParts, formatCivilDateIso } from '../src/lib/dates.ts'
+import { wrapOgTitleLines } from '../src/lib/og-card.ts'
 
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/legacy-title-hash.json', import.meta.url), 'utf8'))
 for (const item of fixture) {
@@ -156,12 +160,152 @@ assert.match(cleanedMarkdown, /# Title/)
 const hastTree = {
   type: 'root',
   children: [
-    { type: 'element', tagName: 'img', properties: { src: '//cdn.example.com/banner.png' } },
+    { type: 'element', tagName: 'img', properties: { src: '//cdn.example.com/banner.png', srcSet: ['/favicon.svg 1x', '/favicon.svg 2x'] } },
     { type: 'element', tagName: 'a', properties: { href: '/blogging-guide/' } },
+    { type: 'element', tagName: 'video', properties: { poster: '/favicon.svg' } },
   ],
 }
 rehypeBasePath({ base: '/blog/' })(hastTree)
 assert.equal(hastTree.children[0].properties.src, '//cdn.example.com/banner.png')
+assert.deepEqual(hastTree.children[0].properties.srcSet, ['/blog/favicon.svg 1x', '/blog/favicon.svg 2x'])
 assert.equal(hastTree.children[1].properties.href, '/blog/blogging-guide/')
+assert.equal(hastTree.children[2].properties.poster, '/blog/favicon.svg')
+
+// P0-01: Subfolder IDs and duplicate translationKey detection per locale
+assert.equal(postSlug(routePost('cn/same-slug', { slug: undefined })), 'same-slug')
+assert.throws(
+  () => assertNoRouteCollisions([
+    routePost('en/one', { translationKey: 'dup-key', slug: 'one' }),
+    routePost('en/two', { translationKey: 'dup-key', slug: 'two' }),
+  ], 'en'),
+  /Translation key collision/,
+)
+
+// P0-02: Shiki unsafe integer range bounds
+assert.equal(parseHighlightSet('9007199254740993-9007199254740993').size, 0)
+assert.deepEqual([...parseHighlightSet('1-5', 3)], [1, 2, 3])
+
+// P0-03 & P1-12: Explicit .html permalink, multi-segment .html alias, and preserved .html commentPath
+const htmlPermalinkPost = routePost('guide-entry', { permalink: '/2020/guide.html', slug: 'guide-entry' })
+assert.equal(resolvePostPath(htmlPermalinkPost), '/2020/guide/')
+assert.ok(postAliases(htmlPermalinkPost).includes('/2020/guide.html'))
+const cnHtmlPost = routePost('cn-entry', { lang: 'zh-CN', permalink: '/post/old-cn.html', slug: 'new-cn' })
+assert.equal(resolvePostPath(cnHtmlPost, { locale: 'zh-CN' }), '/cn/post/old-cn/')
+assert.ok(postAliasesForLocale(cnHtmlPost, 'zh-CN').includes('/cn/post/old-cn.html'))
+assert.ok(postAliasesForLocale(cnHtmlPost, 'zh-CN').includes('/cn/post/new-cn.html'))
+const legacyHtmlAliasPost = routePost('entry-1', { legacyPermalinks: ['/old/entry.html'] })
+assert.ok(postAliases(legacyHtmlAliasPost).includes('/old/entry.html'))
+assert.equal(routeManifestEntry(legacyHtmlAliasPost).commentPath, '/old/entry.html')
+assert.equal(commentIdentity('waline', { legacyUid: 'u1', canonicalPath: '/post/entry-1/', legacyPath: '/old/entry.html' }), '/old/entry.html')
+assert.equal(commentIdentity('twikoo', { legacyUid: 'u1', canonicalPath: '/post/entry-1/', legacyPath: '/old/entry.html' }), '/old/entry.html')
+
+// P0-04 & P2-05: QR V1-V20 capacity round-trip & 8-mask ISO penalty scoring
+assert.equal(evaluateQrPenalty(generateQrMatrix('https://a.co/xxx', 0)), 461)
+assert.equal(evaluateQrPenalty(generateQrMatrix('https://a.co/xxx')), 360)
+for (const s of VERSIONS_L) {
+  const maxBytes = Math.floor((s.totalData * 8 - 4 - (s.version >= 10 ? 16 : 8)) / 8)
+  const sample = 'a'.repeat(maxBytes)
+  const decoded = decodeQrMatrixBytes(generateQrMatrix(sample))
+  assert.equal(new TextDecoder().decode(decoded.bytes), sample)
+}
+for (const sample of ['https://example.com/post/中文/', `${'x'.repeat(14)}汉`, 'x'.repeat(17), 'x'.repeat(32), 'x'.repeat(272), 'x'.repeat(300)]) {
+  const decoded = decodeQrMatrixBytes(generateQrMatrix(sample))
+  assert.equal(new TextDecoder().decode(decoded.bytes), sample)
+}
+assert.equal(canEncodeQr('x'.repeat(900)), false)
+assert.throws(() => generateQrMatrix('x'.repeat(900)), RangeError)
+
+// P1-05 & P1-06 & P1-18 & P1-19: Base-overlapping routes, ASTRO_PATH_SLUG, asset idempotency, and internal nav
+assert.equal(assetPath('/lab/demo/favicon.svg', '/lab/demo/'), '/lab/demo/favicon.svg')
+const prevBase = process.env.ASTRO_BASE
+const prevSlugMode = process.env.ASTRO_PATH_SLUG
+try {
+  process.env.ASTRO_BASE = '/lab/demo/'
+  assert.equal(resolveInternalHref('/rss.xml', 'en'), '/lab/demo/rss.xml')
+  assert.equal(resolveInternalHref('/rss.xml', 'zh-CN'), '/lab/demo/cn/rss.xml')
+  assert.equal(resolveInternalHref('/llms.txt', 'zh-CN'), '/lab/demo/llms.txt')
+  assert.equal(resolveInternalHref('/about/?filter=doc#read', 'zh-CN'), '/lab/demo/cn/about/?filter=doc#read')
+
+  process.env.ASTRO_BASE = '/post/'
+  const postUnderOverlappingBase = routeManifestEntry(routePost('architecture-smoke'))
+  assert.equal(postUnderOverlappingBase.canonicalPath, '/post/architecture-smoke/')
+  assert.equal(postUnderOverlappingBase.canonicalUrlPath, '/post/post/architecture-smoke/')
+  assert.equal(postUnderOverlappingBase.commentPath, '/post/architecture-smoke/')
+
+  process.env.ASTRO_PATH_SLUG = 'uid'
+  const uidModeEntry = routeManifestEntry(routePost('architecture-smoke'))
+  assert.equal(uidModeEntry.canonicalPath, '/post/architecture-smoke-uid/')
+  assert.ok(uidModeEntry.aliases.includes('/post/architecture-smoke/'))
+} finally {
+  if (prevBase === undefined) delete process.env.ASTRO_BASE
+  else process.env.ASTRO_BASE = prevBase
+  if (prevSlugMode === undefined) delete process.env.ASTRO_PATH_SLUG
+  else process.env.ASTRO_PATH_SLUG = prevSlugMode
+}
+
+// P1-07: CN mode strips raw <link> and public-CDN auto-loading media
+const cnTree = {
+  type: 'root',
+  children: [
+    { type: 'element', tagName: 'link', properties: { rel: 'stylesheet', href: 'https://cdn.jsdelivr.net/npm/katex/dist/katex.min.css' }, children: [] },
+    { type: 'element', tagName: 'img', properties: { src: 'https://cdn.jsdelivr.net/npm/foo/bar.png', alt: 'cdn' }, children: [] },
+  ],
+}
+rehypeSecurity({ cdnMode: 'cn' })(cnTree)
+assert.equal(cnTree.children.length, 1)
+assert.equal(cnTree.children[0].properties.src, undefined)
+
+// P1-13 & P1-14: O(N) single-pass author word counting and zero-post author stats
+let bodyReads = 0
+const perfPosts = Array.from({ length: 60 }, (_, idx) => {
+  const entry = {
+    id: `p-${idx}`,
+    data: {
+      title: `P ${idx}`,
+      date: new Date('2026-09-01T00:00:00Z'),
+      author: { name: 'Alice', slug: 'alice', avatar: '', link: '', description: '', socials: {} },
+      categories: ['eng'],
+      tags: ['ts'],
+    },
+  }
+  Object.defineProperty(entry, 'body', {
+    get() {
+      bodyReads += 1
+      return 'Hello world from Aurora test post'
+    },
+  })
+  return entry
+})
+const collectedAuthors = collectAuthors(perfPosts, 'en')
+assert.equal(collectedAuthors[0].posts.length, 60)
+assert.equal(bodyReads, 60, 'post.body must be read at most once per post during author collection')
+
+// P1-16: Code-preserving Markdown sanitizer + data: neutralization + base URL expansion
+const complexMd = [
+  'Read [data example](data:text/plain,hello) and ![Logo](/favicon.svg).',
+  '',
+  '```html',
+  '<button onclick="example()">example</button>',
+  '```',
+  '',
+  'Inline `<a href="javascript:keep()">` vs <a href="data:text/html,bad" onclick="evil()">active</a>.',
+].join('\n')
+const exportedMd = sanitizeMarkdownForShare(complexMd, { origin: 'https://example.com', baseUrl: '/lab/demo/' })
+assert.ok(exportedMd.includes('<button onclick="example()">example</button>'), 'fenced code literal must stay intact')
+assert.ok(exportedMd.includes('`<a href="javascript:keep()">`'), 'inline code span must stay intact')
+assert.ok(exportedMd.includes('[data example](#)'), 'active data: link must be neutralized')
+assert.ok(exportedMd.includes('![Logo](https://example.com/lab/demo/favicon.svg)'), 'root-relative asset must resolve with base and origin')
+assert.ok(exportedMd.includes('<a href="#">active</a>'), 'active raw HTML handler and data: href must be cleaned')
+
+// P1-20 & P1-22 & P2-01: Civil timezone dates, tilde Mermaid detection, and OG long-word wrapping
+const crossYearInstant = new Date('2027-01-01T00:30:00+08:00')
+assert.equal(civilDateParts(crossYearInstant, 'Asia/Shanghai').year, 2027)
+assert.equal(formatCivilDateIso(crossYearInstant, 'Asia/Shanghai'), '2027-01-01')
+assert.equal(civilDateParts(crossYearInstant, 'UTC').year, 2026)
+assert.equal(formatCivilDateIso(crossYearInstant, 'UTC'), '2026-12-31')
+assert.equal(hasMermaidBlocks('~~~mermaid\nflowchart LR\n  A-->B\n~~~'), true)
+const wrappedWide = wrapOgTitleLines('W'.repeat(96))
+assert.equal(wrappedWide.length, 3)
+assert.ok(wrappedWide.every((line) => line.length <= 20), 'unbroken wide tokens must wrap within OG canvas width')
 
 console.log(`Verified ${fixture.length} legacy title-hash cases and provider identity modes`)

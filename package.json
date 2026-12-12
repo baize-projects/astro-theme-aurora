@@ -29,7 +29,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro check && astro build && node scripts/copy-prism-assets.mjs && node scripts/copy-comment-assets.mjs && pagefind --site dist",
-    "demo:build": "ASTRO_SITE=https://yanpuzhen.github.io ASTRO_BASE=/astro-theme-aurora/demo/ ASTRO_DEMO_BUILD=true PUBLIC_AURORA_DIA=true pnpm build",
+    "demo:build": "node scripts/build-demo.mjs",
     "docs:dev": "vitepress dev docs-site",
     "docs:build": "vitepress build docs-site",
     "docs:preview": "vitepress preview docs-site",

@@ -1,5 +1,5 @@
 import type { CollectionEntry } from 'astro:content'
-import { categorySlug, slugify } from './content'
+import { categorySlug, slugify } from './content.ts'
 
 export type Post = CollectionEntry<'posts'>
 export interface TaxonomyItem { name: string; slug: string; posts: Post[] }

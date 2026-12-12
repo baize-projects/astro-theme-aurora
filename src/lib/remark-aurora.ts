@@ -1,3 +1,5 @@
+import { rewriteSrcset } from './rehype-base-path.ts'
+
 interface MarkdownNode {
   type?: string
   lang?: string | null
@@ -40,9 +42,12 @@ function fenceMetadata(meta: string): Record<string, string> {
 
 function prefixRawAssetUrls(value: string, base: string): string {
   if (!base) return value
-  return value.replace(/(\b(?:href|src)\s*=\s*["'])(\/[^"']*)/gi, (match, prefix: string, path: string) => {
+  const withSingleAttrs = value.replace(/(\b(?:href|src|poster)\s*=\s*["'])(\/[^"']*)/gi, (match, prefix: string, path: string) => {
     if (!needsBasePrefix(path, base)) return match
     return `${prefix}${base}${path}`
+  })
+  return withSingleAttrs.replace(/(\b(?:srcset|imagesrcset)\s*=\s*)(["'])([^"']*)\2/gi, (_match, prefix: string, quote: string, candidates: string) => {
+    return `${prefix}${quote}${rewriteSrcset(candidates, base)}${quote}`
   })
 }
 

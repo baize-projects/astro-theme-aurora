@@ -79,14 +79,19 @@ export function loadLocalTwikoo(url: string): Promise<Record<string, unknown>> {
 }
 
 export function loadStyle(url: string, provider: CommentProvider): Promise<void> {
-  const existing = styleLoads.get(url)
+  const absUrl = new URL(url, window.location.href).href
+  const connectedLink = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].find(
+    (node) => node.isConnected && node.href === absUrl,
+  )
+  if (connectedLink?.dataset.auroraLoaded === 'true') return Promise.resolve()
+
+  const existing = styleLoads.get(absUrl)
   if (existing) return existing
-  const link = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].find((node) => node.href === url)
-  if (link?.dataset.auroraLoaded === 'true') return Promise.resolve()
+
   const request = new Promise<void>((resolve, reject) => {
-    const element = link || document.createElement('link')
+    const element = connectedLink || document.createElement('link')
     element.rel = 'stylesheet'
-    element.href = url
+    element.href = absUrl
     element.referrerPolicy = 'no-referrer'
     element.dataset.auroraCommentStyle = provider
     const timeout = window.setTimeout(() => finish(new Error(`Timed out loading ${provider} styles`)), 15000)
@@ -94,8 +99,9 @@ export function loadStyle(url: string, provider: CommentProvider): Promise<void>
       window.clearTimeout(timeout)
       element.onload = null
       element.onerror = null
+      styleLoads.delete(absUrl)
       if (error) {
-        if (!link) element.remove()
+        if (!connectedLink) element.remove()
         reject(error)
       } else {
         element.dataset.auroraLoaded = 'true'
@@ -104,12 +110,9 @@ export function loadStyle(url: string, provider: CommentProvider): Promise<void>
     }
     element.onload = () => finish()
     element.onerror = () => finish(new Error(`Unable to load ${provider} styles`))
-    if (!link) document.head.append(element)
-  }).catch((error) => {
-    styleLoads.delete(url)
-    throw error
+    if (!connectedLink) document.head.append(element)
   })
-  styleLoads.set(url, request)
+  styleLoads.set(absUrl, request)
   return request
 }
 

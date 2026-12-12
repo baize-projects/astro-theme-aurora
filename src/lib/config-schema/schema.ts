@@ -13,6 +13,7 @@ export const AuroraConfigSchema = inputSchema.transform((value) => ({
     logo: value.site.logo,
     language: value.site.language,
     multiLanguage: value.site.multi_language,
+    timezone: value.site.timezone,
     startedDate: value.site.started_date,
     url: value.site.url,
     base: value.site.base,

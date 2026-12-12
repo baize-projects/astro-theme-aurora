@@ -4,10 +4,12 @@ import BaseLayout from '../../../layouts/BaseLayout.astro'
 import Pagination from '../../../components/Pagination.astro'
 import Breadcrumbs from '../../../components/Breadcrumbs.astro'
 import { config, nonDefaultLocales } from '../../../lib/config'
-import { archivePosts, paginate } from '../../../lib/posts'
 import { isLocale, isPublicPost } from '../../../lib/content'
+import { formatDisplayDate } from '../../../lib/dates'
 import { localeSegments, messagesFor, type AuroraLocale } from '../../../lib/i18n'
-import { archivePath, localizedSitePath, postPath } from '../../../lib/routing'
+import { buildPaginatedArchiveLocaleLinks } from '../../../lib/locale-links'
+import { archivePosts, paginate } from '../../../lib/posts'
+import { localePath, localizedSitePath, postPath } from '../../../lib/routing'
 
 export async function getStaticPaths() {
   const allPosts = (await getCollection('posts')).filter(isPublicPost)
@@ -20,24 +22,20 @@ export async function getStaticPaths() {
     }))
   })
 }
+
 const { locale, page, pageCount } = Astro.props as { locale: AuroraLocale; page: number; pageCount: number }
 const messages = messagesFor(locale)
 const allPublicPosts = (await getCollection('posts')).filter(isPublicPost)
 const posts = archivePosts(allPublicPosts.filter((post) => isLocale(post, locale)))
 const current = paginate(posts, page, 12)
-const englishPosts = archivePosts(allPublicPosts.filter((post) => isLocale(post, 'en')))
-const englishPageCount = Math.ceil(englishPosts.length / 12)
-const hasEnglishCounterpart = page <= englishPageCount
-const localeLinks: Partial<Record<AuroraLocale, string>> = {
-  en: hasEnglishCounterpart ? archivePath(page, 'en') : localizedSitePath('/archives/', 'en'),
-  [locale]: archivePath(page, locale),
-}
+const { localeLinks, alternateLocaleLinks } = buildPaginatedArchiveLocaleLinks(allPublicPosts, page, 12)
 ---
-<BaseLayout title={`${messages.archives} ${page} · ${config.site.title}`} canonicalPath={archivePath(page, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={hasEnglishCounterpart ? localeLinks : {}}>
+
+<BaseLayout title={`${messages.archives} ${page} · ${config.site.title}`} canonicalPath={localePath(`/archives/${page}/`, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   <section class="taxonomy-page">
     <Breadcrumbs items={[{ label: messages.archives, href: localizedSitePath('/archives/', locale) }, { label: String(page) }]} locale={locale} />
     <p class="eyebrow">{messages.timeline}</p><h1 class="page-heading">{messages.archives} <span>· {page}</span></h1>
-    <div class="archive-timeline">{current.items.map((post) => <article class="timeline-year timeline-year--single"><div class="timeline-marker" aria-hidden="true"></div><time datetime={post.data.date.toISOString()}>{post.data.date.toLocaleDateString(post.data.lang)}</time><h2><a href={postPath(post, { locale })}>{post.data.title}</a></h2><p>{post.data.description}</p></article>)}</div>
+    <div class="archive-timeline">{current.items.map((post) => <article class="timeline-year timeline-year--single"><div class="timeline-marker" aria-hidden="true"></div><time datetime={post.data.date.toISOString()}>{formatDisplayDate(post.data.date, post.data.lang)}</time><h2><a href={postPath(post, { locale })}>{post.data.title}</a></h2><p>{post.data.description}</p></article>)}</div>
     <Pagination page={page} pageCount={pageCount} kind="archive" locale={locale} />
   </section>
 </BaseLayout>

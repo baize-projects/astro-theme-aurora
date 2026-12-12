@@ -3,22 +3,25 @@ import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PostCard from '../../components/PostCard.astro'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
-import { collectTags } from '../../lib/taxonomy'
 import { isLocale, isPublicPost } from '../../lib/content'
-import { localizedSitePath, tagPath } from '../../lib/routing'
 import { messagesFor } from '../../lib/i18n'
+import { buildTagLocaleLinks } from '../../lib/locale-links'
+import { localizedSitePath } from '../../lib/routing'
+import { collectTags } from '../../lib/taxonomy'
+
 export async function getStaticPaths() {
   const entries = (await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'en'))
   return collectTags(entries).map((tag) => ({ params: { slug: tag.slug }, props: { tag } }))
 }
+
 const { tag } = Astro.props
 const locale = 'en' as const
 const messages = messagesFor(locale)
-const chineseTags = collectTags((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'zh-CN')))
-const chineseCounterpart = chineseTags.some((item) => item.slug === tag.slug)
-const localeLinks = { en: tagPath(tag.name, locale), 'zh-CN': chineseCounterpart ? tagPath(tag.name, 'zh-CN') : localizedSitePath('/tags/', 'zh-CN') }
+const allPublicPosts = (await getCollection('posts')).filter(isPublicPost)
+const { localeLinks, alternateLocaleLinks } = buildTagLocaleLinks(allPublicPosts, tag.slug, locale)
 ---
-<BaseLayout title={`${tag.name} · ${messages.tags}`} canonicalPath={tagPath(tag.name, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={chineseCounterpart ? localeLinks : {}}>
+
+<BaseLayout title={`${tag.name} · ${messages.tags}`} canonicalPath={`/tags/${tag.slug}/`} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   <section class="taxonomy-page">
     <Breadcrumbs items={[{ label: messages.tags, href: localizedSitePath('/tags/', locale) }, { label: tag.name }]} locale={locale} />
     <p class="eyebrow">{messages.tag}</p><h1 class="page-heading">{tag.name}</h1>

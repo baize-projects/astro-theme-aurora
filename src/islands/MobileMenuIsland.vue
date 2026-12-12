@@ -96,7 +96,13 @@ onBeforeUnmount(() => {
       <div class="mobile-menu-brand"><img v-if="props.logo" :src="props.logo" alt="" /><strong>{{ props.brandName }}</strong><small>{{ props.brandSubtitle }}</small><span aria-hidden="true"></span><p>{{ props.messages.brandDescription }}</p></div>
       <button class="mobile-menu-theme" type="button" :aria-label="props.messages.theme" @click="toggleTheme"><span>{{ theme === 'dark' ? props.messages.useLightTheme : props.messages.useDarkTheme }}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path v-if="theme === 'dark'" d="M20.5 15.4A8.5 8.5 0 0 1 8.6 3.5 8.5 8.5 0 1 0 20.5 15.4Z" fill="currentColor" /><template v-else><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" /></template></svg></button>
       <nav v-if="props.showLanguageSwitcher" class="mobile-menu-locale" :aria-label="props.messages.language">
-        <a v-for="item in props.locales" :key="item" :href="props.localeLinks[item] || '/'" :aria-current="item === props.locale ? 'page' : undefined">{{ localeDisplay[item] }}</a>
+        <a
+          v-for="item in props.locales"
+          :key="item"
+          :href="props.localeLinks[item] || '/'"
+          :data-astro-reload="item !== props.locale ? '' : undefined"
+          :aria-current="item === props.locale ? 'page' : undefined"
+        >{{ localeDisplay[item] }}</a>
       </nav>
       <nav class="mobile-menu-nav">
         <template v-for="item in props.menu" :key="item.label">

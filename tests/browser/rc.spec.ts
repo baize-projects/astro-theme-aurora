@@ -80,6 +80,10 @@ test('header search keeps a static fallback and opens the Aurora modal', async (
   await expect(page.locator('.search-modal')).toBeVisible()
   const input = page.getByRole('searchbox', { name: 'Search' })
   await expect(input).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  const focusStayedInDialog = await page.evaluate(() => Boolean(document.activeElement?.closest('dialog.search-modal')))
+  expect(focusStayedInDialog).toBe(true)
+  await input.focus()
   await input.fill('Aurora')
   await expect.poll(() => page.locator('.search-modal .search-result').count()).toBeGreaterThan(0)
   await page.keyboard.press('Escape')
@@ -164,20 +168,46 @@ test('comment mount exposes the stable identity manifest without submitting', as
     legacyUid: 'legacy-fixture-uid-001',
     commentPath: '/post/legacy-compatibility/',
   })
+  for (const item of manifest) {
+    expect((await page.request.get(route(item.canonicalPath))).ok()).toBeTruthy()
+    for (const alias of item.aliases as string[]) {
+      expect((await page.request.get(route(alias))).ok()).toBeTruthy()
+    }
+  }
+
+  // Verify TOC anchor replacement preserves ClientRouter history state on browser Back
+  await page.goto(route('/post/legacy-markdown-parity/'))
+  await page.locator('.toc-card--sidebar a[href="#containers-and-media"]').click()
+  await expect(page).toHaveURL(/#containers-and-media$/)
+  await page.locator('nav[aria-label="Primary navigation"] a', { hasText: 'Tags' }).click()
+  await expect(page.locator('.page-heading')).toHaveText('Tags')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/post\/legacy-markdown-parity\/#containers-and-media$/)
+  await expect(page.locator('.article-title')).toHaveText('Legacy Markdown parity')
 })
 
 test('static article and navigation remain readable with JavaScript disabled', async ({ browser }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_PAGES), 'The RC suite targets the standalone Astro build.')
   const noJs = await browser.newContext({ javaScriptEnabled: false })
   const page = await noJs.newPage()
-  for (const path of ['/', '/post/legacy-markdown-parity/', '/cn/post/unicode-torture/', '/tags/', '/categories/', '/archives/']) {
+  for (const path of ['/', '/post/legacy-markdown-parity/', '/cn/post/unicode-torture/', '/tags/', '/categories/', '/archives/', '/search/']) {
     await page.goto(route(path))
     await expect(page.locator('main')).toBeVisible()
     await expect(page.locator('body')).not.toContainText('The search index is unavailable')
   }
+  // Verify /search/ exposes a browseable static fallback directory when JS is disabled
+  await page.goto(route('/search/'))
+  expect(await page.locator('main .search-nojs-directory a').count()).toBeGreaterThan(0)
+
   await page.goto(route('/cn/post/unicode-torture/'))
   await expect(page.locator('.sidebar')).toBeVisible()
   await page.goto(route('/'))
   await expect(page.locator('nav[aria-label="Primary navigation"]')).toBeVisible()
+
+  // Verify mobile 390px viewport exposes expandable native <details> navigation when JS is disabled
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(route('/'))
+  await page.locator('.no-js-mobile-nav > summary').click()
+  await expect(page.locator('.no-js-mobile-nav__links a').first()).toBeVisible()
   await noJs.close()
 })

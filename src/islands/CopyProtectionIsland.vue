@@ -6,9 +6,17 @@ interface Props {
   authorLabel: string
   linkLabel: string
   licenseText: string
+  canonicalUrl?: string
 }
 
 const props = defineProps<Props>()
+
+function cleanSourceUrl(): string {
+  if (props.canonicalUrl) return props.canonicalUrl
+  const canonicalEl = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')
+  if (canonicalEl?.href) return canonicalEl.href
+  return `${window.location.origin}${window.location.pathname}`
+}
 
 function onCopy(event: ClipboardEvent) {
   const selection = window.getSelection()
@@ -21,7 +29,7 @@ function onCopy(event: ClipboardEvent) {
   // Keep code snippet copies pure so developers can paste executable code directly.
   if (anchorElement?.closest('pre, code') && focusElement?.closest('pre, code')) return
   if (!event.clipboardData) return
-  const suffix = `\n\n---------------------------------\n${props.authorLabel}: ${props.authorName}\n${props.linkLabel}: ${window.location.href}\n${props.licenseText}`
+  const suffix = `\n\n---------------------------------\n${props.authorLabel}: ${props.authorName}\n${props.linkLabel}: ${cleanSourceUrl()}\n${props.licenseText}`
   event.clipboardData.setData('text/plain', `${selectedText}${suffix}`)
   event.preventDefault()
 }

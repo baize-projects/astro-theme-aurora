@@ -59,7 +59,7 @@ function scrollToHeading(slug: string, event: MouseEvent) {
   activeSlug.value = slug
   const top = target.getBoundingClientRect().top + window.scrollY - 92
   window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
-  window.history.replaceState(null, '', `#${encodeURIComponent(slug)}`)
+  window.history.replaceState(window.history.state, '', `#${encodeURIComponent(slug)}`)
 }
 
 onMounted(() => {

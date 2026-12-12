@@ -26,6 +26,15 @@ export const shikiThemes = [
   'catppuccin-mocha',
 ] as const
 
+const ianaTimezone = z.string().trim().min(1).max(80).refine((tz) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}, 'site.timezone must be a valid IANA timezone identifier')
+
 export const siteSchema = z.object({
   title: z.string().trim().min(1).max(120).default('My Aurora Blog'),
   subtitle: z.string().trim().max(240).default(''),
@@ -35,6 +44,7 @@ export const siteSchema = z.object({
   logo: assetReference.default('/favicon.svg'),
   language: locale.default('en'),
   multi_language: z.boolean().default(true),
+  timezone: ianaTimezone.default('UTC'),
   started_date: configDate.default(''),
   url: siteUrl.default('https://example.com'),
   base: basePath.default('/'),

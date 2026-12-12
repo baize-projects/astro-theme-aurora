@@ -6,9 +6,11 @@ export {
   countWords,
   excerptFromBody,
   hasCodeBlocks,
+  hasMermaidBlocks,
   readingMinutes,
   sanitizeMarkdownForShare,
   slugify,
+  type SanitizeMarkdownOptions,
 } from './content/primitives.ts'
 export {
   normalizeLegacyData,

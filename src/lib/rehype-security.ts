@@ -5,8 +5,31 @@ interface HNode {
   children?: HNode[]
 }
 
-const removedTags = new Set(['base', 'embed', 'form', 'iframe', 'input', 'meta', 'object', 'script', 'style', 'textarea'])
+export interface RehypeSecurityOptions {
+  cdnMode?: 'en' | 'cn'
+}
+
+const removedTags = new Set([
+  'applet',
+  'base',
+  'embed',
+  'form',
+  'frame',
+  'frameset',
+  'iframe',
+  'input',
+  'link',
+  'meta',
+  'noscript',
+  'object',
+  'portal',
+  'script',
+  'style',
+  'textarea',
+])
 const urlProperties = new Set(['action', 'cite', 'formaction', 'href', 'poster', 'src', 'xlinkHref', 'xlink:href'])
+const autoLoadUrlProperties = new Set(['poster', 'src', 'srcSet', 'srcset', 'imageSrcSet', 'imagesrcset'])
+const restrictedPublicCdnHost = /(?:^|\.)(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|esm\.sh|fonts\.googleapis\.com|fonts\.gstatic\.com)$/i
 const safeStyleDeclaration = /^(?:color|background-color|font-style|font-weight|text-decoration|overflow-x)\s*:\s*(?:#[0-9a-f]{3,8}|italic|normal|bold|[1-9]00|underline|line-through|none|auto)$/i
 
 export function safeUrl(value: string): boolean {
@@ -17,6 +40,28 @@ export function safeUrl(value: string): boolean {
     return /^(?:https?:|mailto:|tel:)/i.test(cleaned)
   }
   return !cleaned.includes(':')
+}
+
+function isRestrictedPublicCdnUrl(raw: string): boolean {
+  const cleaned = raw.trim()
+  if (!cleaned) return false
+  try {
+    const parsed = new URL(cleaned.startsWith('//') ? `https:${cleaned}` : cleaned)
+    return restrictedPublicCdnHost.test(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
+function sanitizeSrcsetProperty(raw: string, blockPublicCdn: boolean): string | undefined {
+  const parts = raw.split(',').map((item) => item.trim()).filter(Boolean)
+  const allowed = parts.filter((candidate) => {
+    const url = candidate.split(/\s+/, 1)[0] || ''
+    if (!safeUrl(url)) return false
+    if (blockPublicCdn && isRestrictedPublicCdnUrl(url)) return false
+    return true
+  })
+  return allowed.length > 0 ? allowed.join(', ') : undefined
 }
 
 function isShikiPre(node: HNode): boolean {
@@ -36,7 +81,7 @@ function safeShikiStyle(value: unknown): boolean {
   return declarations.length > 0 && declarations.every((decl) => safeStyleDeclaration.test(decl))
 }
 
-function visit(nodes: HNode[], inShikiPre = false): HNode[] {
+function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false): HNode[] {
   const kept: HNode[] = []
   for (const node of nodes) {
     if (node.type === 'element' && node.tagName && removedTags.has(node.tagName.toLowerCase())) continue
@@ -49,8 +94,15 @@ function visit(nodes: HNode[], inShikiPre = false): HNode[] {
           delete node.properties[key]
         } else if (normalized === 'style') {
           if (!allowCodeStyle || !safeShikiStyle(value)) delete node.properties[key]
-        } else if (urlProperties.has(key) && typeof value === 'string' && !safeUrl(value)) {
-          delete node.properties[key]
+        } else if (normalized === 'srcset' || normalized === 'imagesrcset') {
+          const textValue = Array.isArray(value) ? value.map(String).join(', ') : typeof value === 'string' ? value : ''
+          const cleaned = sanitizeSrcsetProperty(textValue, blockPublicCdn)
+          if (!cleaned) delete node.properties[key]
+          else node.properties[key] = Array.isArray(value) ? cleaned.split(', ') : cleaned
+        } else if (urlProperties.has(key) && typeof value === 'string') {
+          if (!safeUrl(value) || (blockPublicCdn && autoLoadUrlProperties.has(key) && isRestrictedPublicCdnUrl(value))) {
+            delete node.properties[key]
+          }
         }
       }
       if (node.properties.target === '_blank') {
@@ -58,15 +110,16 @@ function visit(nodes: HNode[], inShikiPre = false): HNode[] {
         node.properties.rel = [...new Set([...rel, 'noopener', 'noreferrer'])].join(' ')
       }
     }
-    if (node.children) node.children = visit(node.children, allowCodeStyle)
+    if (node.children) node.children = visit(node.children, blockPublicCdn, allowCodeStyle)
     kept.push(node)
   }
   return kept
 }
 
-/** Keep useful Markdown media and details while removing executable raw HTML. */
-export function rehypeSecurity() {
+/** Keep useful Markdown media and details while removing executable or policy-violating raw HTML. */
+export function rehypeSecurity(options: RehypeSecurityOptions = {}) {
+  const blockPublicCdn = options.cdnMode === 'cn'
   return (tree: HNode) => {
-    if (tree.children) tree.children = visit(tree.children)
+    if (tree.children) tree.children = visit(tree.children, blockPublicCdn)
   }
 }

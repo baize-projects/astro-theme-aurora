@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { renderQrSvg } from '../lib/qrcode'
+import { canEncodeQr, renderQrSvg } from '../lib/qrcode'
 
 export interface SponsorMethodItem {
   name: string
@@ -28,7 +28,8 @@ interface ShareLabels {
 interface Props {
   title: string
   canonicalUrl: string
-  rawMarkdown: string
+  encodedMarkdown?: string
+  shareEnabled?: boolean
   enableCopyMarkdown?: boolean
   enableAiSummary?: boolean
   enableQrCode?: boolean
@@ -38,6 +39,8 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  encodedMarkdown: '',
+  shareEnabled: true,
   enableCopyMarkdown: true,
   enableAiSummary: true,
   enableQrCode: true,
@@ -51,12 +54,23 @@ const aiCopied = ref(false)
 const activePanel = ref<'none' | 'qr' | 'ai' | 'sponsor'>('none')
 const activeSponsorIdx = ref(0)
 const canNativeShare = ref(false)
-const currentUrl = ref('')
 const rootRef = ref<HTMLElement>()
 
-const resolvedUrl = computed(() => currentUrl.value || props.canonicalUrl)
+const resolvedUrl = computed(() => props.canonicalUrl)
+const qrAvailable = computed(() => props.shareEnabled && props.enableQrCode && canEncodeQr(resolvedUrl.value))
+const qrSvgHtml = computed(() => (activePanel.value === 'qr' && qrAvailable.value ? renderQrSvg(resolvedUrl.value) : ''))
 
-const qrSvgHtml = computed(() => (activePanel.value === 'qr' ? renderQrSvg(resolvedUrl.value) : ''))
+function decodeUtf8Base64(encoded: string): string {
+  if (!encoded) return ''
+  try {
+    const binary = window.atob(encoded)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+    return new TextDecoder().decode(bytes)
+  } catch {
+    return ''
+  }
+}
 
 const shareLinks = computed(() => {
   const url = encodeURIComponent(resolvedUrl.value)
@@ -111,7 +125,8 @@ async function copyPermalink() {
 }
 
 async function copyMarkdownSource() {
-  const payload = `# ${props.title}\n\nSource: ${resolvedUrl.value}\n\n${props.rawMarkdown.trim()}\n`
+  const body = decodeUtf8Base64(props.encodedMarkdown).trim()
+  const payload = `# ${props.title}\n\nSource: ${resolvedUrl.value}\n\n${body}\n`
   if (await copyText(payload)) {
     mdCopied.value = true
     window.setTimeout(() => { mdCopied.value = false }, 1600)
@@ -119,7 +134,8 @@ async function copyMarkdownSource() {
 }
 
 async function copyAiPrompt() {
-  const payload = `Please summarize the core takeaways, architecture/technical details, and actionable conclusions of the following article:\n\n# ${props.title}\nURL: ${resolvedUrl.value}\n\n${props.rawMarkdown.trim()}\n`
+  const body = decodeUtf8Base64(props.encodedMarkdown).trim()
+  const payload = `Please summarize the core takeaways, architecture/technical details, and actionable conclusions of the following article:\n\n# ${props.title}\nURL: ${resolvedUrl.value}\n\n${body}\n`
   if (await copyText(payload)) {
     aiCopied.value = true
     window.setTimeout(() => { aiCopied.value = false }, 1800)
@@ -145,7 +161,6 @@ function onOutsideClick(event: MouseEvent) {
 }
 
 onMounted(() => {
-  currentUrl.value = window.location.href
   canNativeShare.value = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
   document.addEventListener('click', onOutsideClick)
 })
@@ -158,45 +173,47 @@ onBeforeUnmount(() => {
 <template>
   <section ref="rootRef" class="article-share-bar" :aria-label="props.labels.shareArticle">
     <div class="article-share-bar__actions">
-      <button type="button" class="share-tool-btn" @click="copyPermalink">
-        <span aria-hidden="true">🔗</span>
-        <span>{{ linkCopied ? props.labels.linkCopied : props.labels.copyLink }}</span>
-      </button>
+      <template v-if="props.shareEnabled">
+        <button type="button" class="share-tool-btn" @click="copyPermalink">
+          <span aria-hidden="true">🔗</span>
+          <span>{{ linkCopied ? props.labels.linkCopied : props.labels.copyLink }}</span>
+        </button>
 
-      <button v-if="props.enableCopyMarkdown" type="button" class="share-tool-btn" @click="copyMarkdownSource">
-        <span aria-hidden="true">M↓</span>
-        <span>{{ mdCopied ? props.labels.markdownCopied : props.labels.copyMarkdown }}</span>
-      </button>
+        <button v-if="props.enableCopyMarkdown" type="button" class="share-tool-btn" @click="copyMarkdownSource">
+          <span aria-hidden="true">M↓</span>
+          <span>{{ mdCopied ? props.labels.markdownCopied : props.labels.copyMarkdown }}</span>
+        </button>
 
-      <button
-        v-if="props.enableAiSummary"
-        type="button"
-        :class="['share-tool-btn', { active: activePanel === 'ai' }]"
-        :aria-expanded="activePanel === 'ai'"
-        @click="togglePanel('ai')"
-      >
-        <span aria-hidden="true">✦</span>
-        <span>{{ props.labels.aiSummary }}</span>
-      </button>
+        <button
+          v-if="props.enableAiSummary"
+          type="button"
+          :class="['share-tool-btn', { active: activePanel === 'ai' }]"
+          :aria-expanded="activePanel === 'ai'"
+          @click="togglePanel('ai')"
+        >
+          <span aria-hidden="true">✦</span>
+          <span>{{ props.labels.aiSummary }}</span>
+        </button>
 
-      <button
-        v-if="props.enableQrCode"
-        type="button"
-        :class="['share-tool-btn', { active: activePanel === 'qr' }]"
-        :aria-expanded="activePanel === 'qr'"
-        @click="togglePanel('qr')"
-      >
-        <span aria-hidden="true">⊞</span>
-        <span>{{ props.labels.qrCode }}</span>
-      </button>
+        <button
+          v-if="qrAvailable"
+          type="button"
+          :class="['share-tool-btn', { active: activePanel === 'qr' }]"
+          :aria-expanded="activePanel === 'qr'"
+          @click="togglePanel('qr')"
+        >
+          <span aria-hidden="true">⊞</span>
+          <span>{{ props.labels.qrCode }}</span>
+        </button>
 
-      <button v-if="canNativeShare" type="button" class="share-tool-btn" @click="triggerNativeShare">
-        <span aria-hidden="true">↗</span>
-        <span>{{ props.labels.systemShare }}</span>
-      </button>
+        <button v-if="canNativeShare" type="button" class="share-tool-btn" @click="triggerNativeShare">
+          <span aria-hidden="true">↗</span>
+          <span>{{ props.labels.systemShare }}</span>
+        </button>
 
-      <a class="share-tool-btn share-tool-btn--icon" :href="shareLinks.x" target="_blank" rel="noopener noreferrer" aria-label="Share on X" title="Share on X">𝕏</a>
-      <a class="share-tool-btn share-tool-btn--icon" :href="shareLinks.weibo" target="_blank" rel="noopener noreferrer" aria-label="Share on Weibo" title="Share on Weibo">微</a>
+        <a class="share-tool-btn share-tool-btn--icon" :href="shareLinks.x" target="_blank" rel="noopener noreferrer" aria-label="Share on X" title="Share on X">𝕏</a>
+        <a class="share-tool-btn share-tool-btn--icon" :href="shareLinks.weibo" target="_blank" rel="noopener noreferrer" aria-label="Share on Weibo" title="Share on Weibo">微</a>
+      </template>
 
       <button
         v-if="props.sponsorEnabled && props.sponsorMethods.length > 0"
@@ -210,7 +227,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="activePanel === 'ai'" class="share-popover share-popover--ai">
+    <div v-if="props.shareEnabled && activePanel === 'ai'" class="share-popover share-popover--ai">
       <button type="button" class="share-ai-copy" @click="copyAiPrompt">
         {{ aiCopied ? props.labels.aiPromptCopied : `${props.labels.copy} ${props.labels.aiSummary} + Markdown` }}
       </button>
@@ -221,7 +238,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="activePanel === 'qr'" class="share-popover share-popover--qr">
+    <div v-if="props.shareEnabled && qrAvailable && activePanel === 'qr'" class="share-popover share-popover--qr">
       <div class="share-qr-box" v-html="qrSvgHtml"></div>
       <small>{{ props.labels.scanToRead }}</small>
     </div>

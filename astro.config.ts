@@ -33,7 +33,7 @@ export default defineConfig({
   },
   markdown: {
     remarkPlugins: [remarkGfm, remarkMath, [remarkAurora as RemarkPluginFunction, { base: config.site.base }]],
-    rehypePlugins: [rehypeRaw, rehypeSecurity, rehypeKatex, [rehypeBasePath, { base: config.site.base }], rehypeCodeMeta],
+    rehypePlugins: [rehypeRaw, [rehypeSecurity, { cdnMode: config.siteMeta.cdn }], rehypeKatex, [rehypeBasePath, { base: config.site.base }], rehypeCodeMeta],
     syntaxHighlight: 'shiki',
     shikiConfig: { theme: config.shiki.theme, transformers: [shikiAuroraTransformer] },
   },

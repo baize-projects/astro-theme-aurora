@@ -6,12 +6,13 @@ import Pagination from '../../components/Pagination.astro'
 import Feature from '../../components/Feature.astro'
 import CategoryTabs from '../../components/CategoryTabs.astro'
 import Sidebar from '../../components/Sidebar.astro'
-import { activeLocales, config, nonDefaultLocales } from '../../lib/config'
+import { config, nonDefaultLocales } from '../../lib/config'
 import { isLocale } from '../../lib/content'
 import { localeSegments, messagesFor, type AuroraLocale } from '../../lib/i18n'
-import { localizedSitePath } from '../../lib/routing'
-import { collectCategories } from '../../lib/taxonomy'
+import { buildStaticLocaleLinks } from '../../lib/locale-links'
 import { paginate, publicPosts, selectHomePosts } from '../../lib/posts'
+import { localePath, localizedSitePath } from '../../lib/routing'
+import { collectCategories } from '../../lib/taxonomy'
 
 export function getStaticPaths() {
   return nonDefaultLocales().map((locale) => ({
@@ -28,11 +29,10 @@ const pageSize = selection.mode === 'feature' ? 12 : 13
 const page = paginate(selection.posts, 1, pageSize)
 const featureIds = new Set(selection.features.map((post) => post.id))
 const categories = collectCategories(visiblePosts).map((item) => ({ name: item.name, count: item.posts.length }))
-const currentPath = localizedSitePath('/', locale)
-const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/', item)])) as Partial<Record<AuroraLocale, string>>
+const { localeLinks, alternateLocaleLinks } = buildStaticLocaleLinks('/', true)
 ---
 
-<BaseLayout title={`${config.site.title} · ${messages.home}`} description={config.site.description} canonicalPath={currentPath} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
+<BaseLayout title={`${config.site.title} · ${messages.home}`} description={config.site.description} canonicalPath={localePath('/', locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   {selection.features.length > 0 && <Feature posts={selection.features} locale={locale} />}
   <div class="main-grid" id="article-list">
     <section class="article-list" aria-labelledby="articles-title">

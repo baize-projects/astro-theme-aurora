@@ -7,11 +7,12 @@ import Feature from '../components/Feature.astro'
 import CategoryTabs from '../components/CategoryTabs.astro'
 import Sidebar from '../components/Sidebar.astro'
 import { config } from '../lib/config'
-import { publicPosts, selectHomePosts, paginate } from '../lib/posts'
-import { collectCategories } from '../lib/taxonomy'
-import { localizedSitePath, sitePath } from '../lib/routing'
 import { isLocale } from '../lib/content'
 import { messagesFor } from '../lib/i18n'
+import { buildStaticLocaleLinks } from '../lib/locale-links'
+import { paginate, publicPosts, selectHomePosts } from '../lib/posts'
+import { sitePath } from '../lib/routing'
+import { collectCategories } from '../lib/taxonomy'
 
 const messages = messagesFor('en')
 const allPosts = (await getCollection('posts')).filter((post) => isLocale(post, 'en'))
@@ -22,10 +23,10 @@ const page = paginate(selection.posts, 1, pageSize)
 const featureIds = new Set(selection.features.map((post) => post.id))
 const listing = page.items.filter((post) => !featureIds.has(post.id))
 const categories = collectCategories(visiblePosts).map((item) => ({ name: item.name, count: item.posts.length }))
-const localeLinks = { en: localizedSitePath('/', 'en'), 'zh-CN': localizedSitePath('/', 'zh-CN') }
+const { localeLinks, alternateLocaleLinks } = buildStaticLocaleLinks('/', true)
 ---
 
-<BaseLayout title={config.site.title} description={config.site.description} canonicalPath="/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
+<BaseLayout title={config.site.title} description={config.site.description} canonicalPath="/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   {selection.features.length > 0 && <Feature posts={selection.features} />}
   <div class="main-grid" id="article-list">
     <section class="article-list" aria-labelledby="articles-title">

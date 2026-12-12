@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 interface Props {
   expandLabel: string
   collapseLabel: string
+  totalCount?: number
 }
 
 const props = defineProps<Props>()
@@ -46,6 +47,7 @@ function setupInlineFilter() {
   if (articleSection.querySelector('.pagination')) return
   const cards = [...articleSection.querySelectorAll<HTMLElement>('.post-grid .post-card[data-categories]')]
   if (cards.length === 0) return
+  if (typeof props.totalCount === 'number' && cards.length < props.totalCount) return
   const tabs = [...shell.querySelectorAll<HTMLAnchorElement>('.category-tab[data-category]')]
   for (const tab of tabs) {
     const onClick = (event: MouseEvent) => {

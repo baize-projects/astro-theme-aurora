@@ -4,20 +4,21 @@ import BaseLayout from '../../layouts/BaseLayout.astro'
 import AboutShowcase from '../../components/AboutShowcase.astro'
 import PageDetailView from '../../components/PageDetailView.astro'
 import { config } from '../../lib/config'
-import { findAboutPage } from '../../lib/localized-route'
 import { messagesFor } from '../../lib/i18n'
-import { localizedSitePath } from '../../lib/routing'
+import { buildStaticLocaleLinks } from '../../lib/locale-links'
+import { findAboutPage } from '../../lib/localized-route'
 import { isDemoBuild } from '../../lib/showcase'
 
 const messages = messagesFor('en')
 const demo = isDemoBuild()
 const pages = await getCollection('pages')
 const aboutPage = !demo ? findAboutPage(pages, 'en') : undefined
-const localeLinks = { en: localizedSitePath('/about/', 'en'), 'zh-CN': localizedSitePath('/about/', 'zh-CN') }
+const { localeLinks, alternateLocaleLinks } = buildStaticLocaleLinks('/about/', true)
 const title = aboutPage ? `${aboutPage.data.title} · ${config.site.title}` : 'About Aurora 3'
 const description = aboutPage?.data.description || messages.aboutIntro
 ---
-<BaseLayout title={title} description={description} canonicalPath="/about/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
+
+<BaseLayout title={title} description={description} canonicalPath="/about/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   {aboutPage
     ? <PageDetailView page={aboutPage} canonicalPath="/about/" locale="en" eyebrow={`Aurora / ${messages.about}`} extraClass="about-showcase" />
     : <AboutShowcase locale="en" />}

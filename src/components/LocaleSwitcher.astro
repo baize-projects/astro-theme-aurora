@@ -20,6 +20,7 @@ const { locale, links, locales = activeLocales(), mobile = false, label, switchT
   {locales.map((item) => (
     <a href={links[item] || localizedSitePath('/', item)} aria-current={item === locale ? 'page' : undefined}
       aria-label={item === locale ? `${localeLabels[item]} (${label})` : `${switchTo} ${localeLabels[item]}`}
+      data-astro-reload={item !== locale ? '' : undefined}
       class={item === locale ? 'current' : undefined}>
       {item === locale ? localeShortLabels[item] : localeLabels[item]}
     </a>

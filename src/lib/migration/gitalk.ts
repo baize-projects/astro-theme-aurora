@@ -6,9 +6,11 @@ export function legacyGitalkIdentity(input: CommentIdentityInput, mode: 'uid' | 
 }
 
 export function legacyGitalkIdentityAliases(input: CommentIdentityInput, mode: 'uid' | 'pathname' = 'uid'): string[] {
+  const legacyRaw = input.legacyPath || input.canonicalPath
   return [...new Set([
     legacyGitalkIdentity(input, mode),
-    normalizeCommentPath(input.legacyPath || input.canonicalPath),
+    normalizeCommentPath(legacyRaw),
+    normalizeCommentPath(legacyRaw, true),
     normalizeCommentPath(input.canonicalPath),
     input.legacyUid,
   ])]

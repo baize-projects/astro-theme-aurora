@@ -1,5 +1,5 @@
-import { localizedSitePath } from './routing'
-import type { AuroraLocale } from './i18n'
+import { localizedSitePath } from './routing.ts'
+import type { AuroraLocale } from './i18n.ts'
 
 export const isDemoBuild = () => process.env.ASTRO_DEMO_BUILD === 'true'
 

@@ -14,6 +14,7 @@ const settings = provider === 'giscus' ? config.comments.giscus
 {enabled && provider !== 'none' && settings && (
   <section class="comments" id="comments" data-dia="jump-to-comment" data-provider={provider} data-legacy-uid={legacyUid} data-canonical-path={canonicalPath} data-legacy-path={commentPath}>
     <h2>{messages.comments}</h2>
+    <noscript><p class="comment-status">{messages.commentsRequireJavaScript}</p></noscript>
     <CommentIsland
       client:visible
       provider={provider}
@@ -25,7 +26,6 @@ const settings = provider === 'giscus' ? config.comments.giscus
       cdnMode={config.siteMeta.cdn}
       settings={settings}
       labels={{ loading: messages.commentLoading, setupMissing: messages.commentSetupMissing, loadError: messages.commentLoadError }}
-      noScriptText={messages.commentsRequireJavaScript}
     />
   </section>
 )}

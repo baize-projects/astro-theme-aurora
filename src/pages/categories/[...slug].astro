@@ -3,22 +3,25 @@ import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PostCard from '../../components/PostCard.astro'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
-import { collectCategories } from '../../lib/taxonomy'
 import { isLocale, isPublicPost } from '../../lib/content'
-import { categoryPath, localizedSitePath } from '../../lib/routing'
 import { messagesFor } from '../../lib/i18n'
+import { buildCategoryLocaleLinks } from '../../lib/locale-links'
+import { localizedSitePath } from '../../lib/routing'
+import { collectCategories } from '../../lib/taxonomy'
+
 export async function getStaticPaths() {
   const entries = (await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'en'))
   return collectCategories(entries).map((category) => ({ params: { slug: category.slug }, props: { category } }))
 }
+
 const { category } = Astro.props
 const locale = 'en' as const
 const messages = messagesFor(locale)
-const chineseCategories = collectCategories((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'zh-CN')))
-const chineseCounterpart = chineseCategories.some((item) => item.slug === category.slug)
-const localeLinks = { en: categoryPath(category.name, locale), 'zh-CN': chineseCounterpart ? categoryPath(category.name, 'zh-CN') : localizedSitePath('/categories/', 'zh-CN') }
+const allPublicPosts = (await getCollection('posts')).filter(isPublicPost)
+const { localeLinks, alternateLocaleLinks } = buildCategoryLocaleLinks(allPublicPosts, category.slug, locale)
 ---
-<BaseLayout title={`${category.name} · ${messages.categories}`} canonicalPath={categoryPath(category.name, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={chineseCounterpart ? localeLinks : {}}>
+
+<BaseLayout title={`${category.name} · ${messages.categories}`} canonicalPath={`/categories/${category.slug}/`} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
   <section class="taxonomy-page">
     <Breadcrumbs items={[{ label: messages.categories, href: localizedSitePath('/categories/', locale) }, { label: category.name }]} locale={locale} />
     <p class="eyebrow">{messages.category}</p><h1 class="page-heading">{category.name}</h1>

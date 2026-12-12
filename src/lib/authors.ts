@@ -27,6 +27,16 @@ export interface ResolvedAuthorProfile {
   tagsCount: number
 }
 
+const postWordMemo = new WeakMap<object, number>()
+
+export function cachedPostWordCount(post: CollectionEntry<'posts'>): number {
+  const cached = postWordMemo.get(post)
+  if (cached !== undefined) return cached
+  const computed = countWords(post.body || '')
+  postWordMemo.set(post, computed)
+  return computed
+}
+
 function normalizeSocialList(
   postSocials: AuthorData['socials'],
   configuredSocials: readonly { readonly label: string; readonly href: string; readonly icon: SocialIconName }[],
@@ -63,11 +73,17 @@ function findConfiguredAuthor(author: AuthorData) {
   return undefined
 }
 
-export function resolvePostAuthor(
-  author: AuthorData,
-  allLocalePosts: CollectionEntry<'posts'>[],
-  locale: AuroraLocale,
-): ResolvedAuthorProfile {
+interface AuthorDescriptor {
+  name: string
+  slug: string
+  avatar: string
+  description: string
+  href: string
+  externalHref: boolean
+  socials: ResolvedSocialLink[]
+}
+
+function describeAuthor(author: AuthorData, locale: AuroraLocale): AuthorDescriptor {
   const matched = findConfiguredAuthor(author)
   const isDefaultFallback = !matched && author.slug === 'blog-author' && author.name === 'Aurora'
   const name = matched?.entry.name || (isDefaultFallback ? config.site.author : (author.name || config.site.author))
@@ -80,23 +96,9 @@ export function resolvePostAuthor(
       ? normalizeSocialList(author.socials, config.socials)
       : normalizeSocialList(author.socials, Object.keys(author.socials || {}).length > 0 ? [] : config.socials)
 
-  const authorPosts = allLocalePosts.filter((post) => {
-    const postMatched = findConfiguredAuthor(post.data.author)
-    const postDefault = !postMatched && post.data.author.slug === 'blog-author' && post.data.author.name === 'Aurora'
-    const postName = postMatched?.entry.name || (postDefault ? config.site.author : (post.data.author.name || config.site.author))
-    const postSlug = slugify(postMatched?.entry.slug || (!postDefault ? post.data.author.slug : '') || postMatched?.key || postName) || 'blog-author'
-    return postSlug === slug
-  })
-
-  const scopedPosts = authorPosts.length > 0 ? authorPosts : allLocalePosts
-  const words = scopedPosts.reduce((sum, post) => sum + countWords(post.body || ''), 0)
-  const categoriesCount = collectCategories(scopedPosts).length
-  const tagsCount = collectTags(scopedPosts).length
-
   const configuredLink = matched?.entry.link || (author.link && author.link !== '/' ? author.link : '')
   const externalLink = configuredLink ? safeExternalUrl(configuredLink) : undefined
   const href = externalLink || authorPath(slug, locale)
-
   return {
     name,
     slug,
@@ -105,6 +107,18 @@ export function resolvePostAuthor(
     href,
     externalHref: Boolean(externalLink),
     socials,
+  }
+}
+
+function buildAuthorProfile(
+  descriptor: AuthorDescriptor,
+  authorPosts: CollectionEntry<'posts'>[],
+): ResolvedAuthorProfile {
+  const words = authorPosts.reduce((sum, post) => sum + cachedPostWordCount(post), 0)
+  const categoriesCount = authorPosts.length > 0 ? collectCategories(authorPosts).length : 0
+  const tagsCount = authorPosts.length > 0 ? collectTags(authorPosts).length : 0
+  return {
+    ...descriptor,
     posts: authorPosts,
     words,
     categoriesCount,
@@ -112,15 +126,31 @@ export function resolvePostAuthor(
   }
 }
 
+const authorsListMemo = new WeakMap<CollectionEntry<'posts'>[], Map<AuroraLocale, ResolvedAuthorProfile[]>>()
+
 export function collectAuthors(
   allLocalePosts: CollectionEntry<'posts'>[],
   locale: AuroraLocale,
 ): ResolvedAuthorProfile[] {
-  const bySlug = new Map<string, ResolvedAuthorProfile>()
-  for (const post of allLocalePosts) {
-    const profile = resolvePostAuthor(post.data.author, allLocalePosts, locale)
-    if (!bySlug.has(profile.slug)) bySlug.set(profile.slug, profile)
+  let byLocale = authorsListMemo.get(allLocalePosts)
+  if (!byLocale) {
+    byLocale = new Map<AuroraLocale, ResolvedAuthorProfile[]>()
+    authorsListMemo.set(allLocalePosts, byLocale)
   }
+  const existing = byLocale.get(locale)
+  if (existing) return existing
+
+  const descriptors = new Map<string, AuthorDescriptor>()
+  const groupedPosts = new Map<string, CollectionEntry<'posts'>[]>()
+
+  for (const post of allLocalePosts) {
+    const desc = describeAuthor(post.data.author, locale)
+    if (!descriptors.has(desc.slug)) descriptors.set(desc.slug, desc)
+    const bucket = groupedPosts.get(desc.slug)
+    if (bucket) bucket.push(post)
+    else groupedPosts.set(desc.slug, [post])
+  }
+
   for (const [key, entry] of Object.entries(config.authors)) {
     const synthetic: AuthorData = {
       name: entry.name,
@@ -130,8 +160,32 @@ export function collectAuthors(
       description: entry.description,
       socials: {},
     }
-    const profile = resolvePostAuthor(synthetic, allLocalePosts, locale)
-    if (!bySlug.has(profile.slug)) bySlug.set(profile.slug, profile)
+    const desc = describeAuthor(synthetic, locale)
+    if (!descriptors.has(desc.slug)) descriptors.set(desc.slug, desc)
+    if (!groupedPosts.has(desc.slug)) groupedPosts.set(desc.slug, [])
   }
-  return [...bySlug.values()]
+
+  const profiles = [...descriptors.entries()].map(([slug, desc]) =>
+    buildAuthorProfile(desc, groupedPosts.get(slug) || []),
+  )
+  byLocale.set(locale, profiles)
+  return profiles
+}
+
+export function resolvePostAuthor(
+  author: AuthorData,
+  allLocalePosts: CollectionEntry<'posts'>[],
+  locale: AuroraLocale,
+): ResolvedAuthorProfile {
+  const desc = describeAuthor(author, locale)
+  const collected = collectAuthors(allLocalePosts, locale)
+  const found = collected.find((item) => item.slug === desc.slug)
+  if (found) {
+    // Preserve per-post custom social overrides if any were set on this post's frontmatter
+    if (desc.socials.length > 0 && found.socials.length === 0) {
+      return { ...found, socials: desc.socials }
+    }
+    return found
+  }
+  return buildAuthorProfile(desc, [])
 }

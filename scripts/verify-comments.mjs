@@ -31,13 +31,17 @@ assert.equal(commentAdapters.none.runtimeStatus, 'disabled')
 
 const identity = { legacyUid: 'legacy-uid', canonicalPath: '/cn/post/a/', legacyPath: '/post/a.html', providerId: 'uid' }
 assert.equal(legacyGitalkIdentity(identity), 'legacy-uid')
-assert.equal(legacyGitalkIdentity(identity, 'pathname'), '/post/a.html/')
+assert.equal(legacyGitalkIdentity(identity, 'pathname'), '/post/a.html')
 assert.equal(commentIdentity('giscus', identity), '/cn/post/a/')
 assert.equal(commentIdentity('valine', identity), '/post/a.html')
-assert.equal(commentIdentity('twikoo', identity), '/post/a.html/')
-assert.equal(commentIdentity('waline', identity), '/post/a.html/')
+assert.equal(commentIdentity('twikoo', identity), '/post/a.html')
+assert.equal(commentIdentity('waline', identity), '/post/a.html')
 assert.ok(legacyGitalkIdentityAliases(identity).includes('legacy-uid'))
+assert.ok(legacyGitalkIdentityAliases(identity).includes('/post/a.html'))
+assert.ok(legacyGitalkIdentityAliases(identity).includes('/post/a.html/'))
 assert.ok(commentIdentityAliases('waline', identity).includes('legacy-uid'))
+assert.ok(commentIdentityAliases('waline', identity).includes('/post/a.html'))
+assert.ok(commentIdentityAliases('waline', identity).includes('/post/a.html/'))
 for (const provider of ['giscus', 'valine', 'twikoo', 'waline']) {
   assert.equal(commentIdentity(provider, { ...identity, canonicalPath: '/cn/über/a/', legacyPath: '/über/a.html' }).includes('javascript:'), false)
 }

@@ -20,6 +20,8 @@
   .horizontal-article__content { padding: 2rem; }
   .desktop-navigation { display: none; }
   .mobile-menu-island { display: block; }
+  html.no-js .mobile-menu-island { display: none; }
+  html.no-js .no-js-mobile-nav { display: block; }
   .site-header__inner { width: min(calc(100% - 1rem), var(--max-width)); }
   .header-controls { margin-left: auto; }
 }
@@ -49,8 +51,8 @@
   .article-hero { min-height: 400px; margin-top: .6rem; }
   .article-hero__content { min-height: 400px; padding: 1.25rem; }
   .article-title { font-size: 2.25rem; }
-  .article-nav { grid-template-columns: 1fr; }
-  .related-posts__grid { grid-template-columns: 1fr; }
+  .article-nav { grid-template-columns: minmax(0, 1fr); }
+  .related-posts__grid { grid-template-columns: minmax(0, 1fr); }
   .share-tool-btn--sponsor { margin-left: 0; }
   .article-nav a:last-child { align-items: start; text-align: left; }
   .post-html { padding: 1.25rem; }
