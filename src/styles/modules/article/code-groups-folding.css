@@ -1,0 +1,120 @@
+/* :::code-group multi-tab window & 28-line smart code folding */
+.post-html .aurora-code-group {
+  margin: 1.65rem 0;
+  overflow: hidden;
+  border: 1px solid var(--code-border);
+  border-radius: .95rem;
+  background: var(--code-surface);
+  box-shadow: var(--accent-shadow);
+}
+.post-html .aurora-code-group__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  padding: .42rem .75rem .42rem 4.1rem;
+  border-bottom: 1px solid var(--code-border);
+  background-color: var(--code-header-bg);
+  background-image:
+    radial-gradient(circle, #ff5f56 4.5px, transparent 5px),
+    radial-gradient(circle, #ffbd2e 4.5px, transparent 5px),
+    radial-gradient(circle, #27c93f 4.5px, transparent 5px);
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+  background-position: 14px center, 30px center, 46px center;
+}
+.post-html .aurora-code-group__tab {
+  padding: .24rem .72rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--code-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease;
+}
+.post-html .aurora-code-group__tab:hover { color: var(--code-text); background: var(--background-trans); }
+.post-html .aurora-code-group__tab.active {
+  border-color: color-mix(in srgb, var(--text-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--text-accent) 14%, var(--background-secondary));
+  color: var(--text-accent);
+}
+html.js .post-html .aurora-code-group.is-enhanced .aurora-code-group__panel:not(.active) { display: none; }
+.post-html .aurora-code-group pre {
+  margin: 0;
+  padding-top: 2.05rem;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.post-html .aurora-code-group pre::before { display: none; }
+.post-html .aurora-code-group .aurora-code-shell { margin: 0; border-radius: 0; }
+html.no-js .post-html .aurora-code-group .aurora-code-group__tabs { display: none; }
+html.no-js .post-html .aurora-code-group .aurora-code-group__panel + .aurora-code-group__panel { border-top: 1px solid var(--code-border); }
+html.no-js .post-html .aurora-code-group pre { padding-top: 2.85rem; }
+html.no-js .post-html .aurora-code-group pre::before { display: flex; }
+
+.post-html .aurora-code-shell { position: relative; margin: 1.6rem 0; }
+.post-html .aurora-code-shell > pre { margin: 0; }
+.post-html .aurora-code-shell.is-collapsed > pre {
+  max-height: calc(var(--code-fold-lines, 28) * 1.46rem + 3.8rem);
+  overflow-y: hidden;
+}
+.post-html .aurora-code-shell.is-collapsed::after {
+  content: '';
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  left: 1px;
+  height: 5.2rem;
+  border-radius: 0 0 .88rem .88rem;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--code-surface) 92%, transparent) 62%, var(--code-surface));
+  pointer-events: none;
+}
+.post-html .code-collapse-toggle {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  margin: .55rem auto 0;
+  padding: .28rem .88rem;
+  border: 1px solid var(--code-border);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  color: var(--text-accent);
+  font-size: .75rem;
+  font-weight: 800;
+  box-shadow: var(--accent-shadow);
+  cursor: pointer;
+  transition: transform .18s ease, border-color .18s ease;
+}
+.post-html .aurora-code-shell.is-collapsed .code-collapse-toggle {
+  position: absolute;
+  bottom: .68rem;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+}
+.post-html .code-collapse-toggle:hover { border-color: var(--text-accent); }
+
+.aurora-footnote-popover {
+  position: fixed;
+  z-index: 1050;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  padding: .62rem .85rem;
+  border: 1px solid var(--card-border-hover);
+  border-radius: .75rem;
+  background: var(--background-backdrop);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--accent-shadow), var(--card-highlight);
+  color: var(--text-bright);
+  font-size: .8rem;
+  line-height: 1.58;
+}
+.post-html code { padding: .14em .42em; border: 1px solid color-mix(in srgb, var(--text-accent) 20%, transparent); border-radius: .35rem; background: var(--bg-accent-05); color: var(--text-accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; }
+.post-html pre code { padding: 0; border: 0; background: transparent; color: inherit; }

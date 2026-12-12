@@ -1,154 +1,23 @@
-import { detectSocialIcon, shikiThemes } from '../config-schema.ts'
-import type { RecordValue } from './types.ts'
-import { camelToSnakeKeys, firstDefined, isRecord, normalizeLegacyLocale, own, setIfMissing } from './helpers.ts'
+import { shikiThemes } from '../config-schema.ts'
+import { isRecord, normalizeLegacyLocale, own, setIfMissing } from './helpers.ts'
+import { normalizeLegacyComments, normalizeLegacyDia } from './legacy-comments-dia.ts'
+import {
+  normalizeAuthors,
+  normalizeCopyProtection,
+  normalizeFooterLinks,
+  normalizeLegacyMenu,
+  normalizeSocialsMap,
+} from './legacy-menu-socials.ts'
 
-function warnUnsupportedProviderFields(provider: string, settings: RecordValue, warn: (message: string) => void) {
-  const unsupported: Record<string, string[]> = {
-    valine: ['admin'],
-    twikoo: [],
-    waline: ['imageUploader', 'image_uploader'],
-  }
-  for (const key of unsupported[provider] || []) {
-    if (own(settings, key)) {
-      delete settings[key]
-      warn(`Aurora 2 ${provider}.${key} is not supported by the static Aurora 3 client and was not imported.`)
-    }
-  }
-}
-
-function normalizeSocialsMap(rawSocials: unknown): unknown {
-  if (!isRecord(rawSocials)) return rawSocials
-  const values = isRecord(rawSocials.customs) ? { ...rawSocials, ...rawSocials.customs } : { ...rawSocials }
-  delete (values as RecordValue).customs
-  return Object.entries(values).flatMap(([label, value]) => {
-    const href = typeof value === 'string' ? value : isRecord(value) ? firstDefined(value.href, value.link, value.url) : undefined
-    if (typeof href !== 'string' || !href.trim()) return []
-    const explicitIcon = isRecord(value) && typeof value.icon === 'string' ? value.icon : undefined
-    const icon = explicitIcon ? detectSocialIcon(explicitIcon, href) : detectSocialIcon(label, href)
-    return [{ label, href, icon }]
-  })
-}
-
-function normalizeLocalizedText(rawLabel: unknown, fallback: string): unknown {
-  if (typeof rawLabel === 'string' && rawLabel.trim()) return rawLabel.trim()
-  if (isRecord(rawLabel)) {
-    const en = firstDefined(rawLabel.en, rawLabel.name, fallback)
-    const cn = firstDefined(rawLabel['zh-CN'], rawLabel.cn, rawLabel.zh)
-    const tw = firstDefined(rawLabel['zh-TW'], rawLabel.tw)
-    if (typeof en === 'string' && en.trim()) {
-      const result: RecordValue = { en: en.trim() }
-      if (typeof cn === 'string' && cn.trim()) result['zh-CN'] = cn.trim()
-      if (typeof tw === 'string' && tw.trim()) result['zh-TW'] = tw.trim()
-      return result
-    }
-  }
-  return fallback
-}
-
-function normalizeLegacyMenu(menuInput: RecordValue): RecordValue {
-  const menu = { ...menuInput }
-  const builtinMap: Record<string, string> = {
-    Home: 'home', Tags: 'tags', Categories: 'categories', Archives: 'archives', About: 'about', Friends: 'links', Moments: 'moments',
-  }
-  for (const [legacy, canonical] of Object.entries(builtinMap)) {
-    if (own(menu, legacy) && typeof menu[legacy] === 'boolean') {
-      setIfMissing(menu, canonical, menu[legacy])
-      delete menu[legacy]
-    }
-  }
-  const canonicalKeys = new Set(['home', 'tags', 'categories', 'archives', 'about', 'links', 'moments', 'custom'])
-  const customItems: unknown[] = Array.isArray(menu.custom) ? [...menu.custom] : []
-  for (const [key, value] of Object.entries(menu)) {
-    if (canonicalKeys.has(key)) continue
-    if (typeof value === 'string' && value.trim()) {
-      customItems.push({ label: key, href: value.trim() })
-      delete menu[key]
-    } else if (isRecord(value)) {
-      const href = firstDefined(value.href, value.path, value.url, value.link)
-      const label = normalizeLocalizedText(firstDefined(value.i18n, value.label, value.name), key)
-      const rawChildren = Array.isArray(value.children) ? value.children : Array.isArray(value.submenu) ? value.submenu : []
-      const children = rawChildren.flatMap((child) => {
-        if (!isRecord(child)) return []
-        const childHref = firstDefined(child.href, child.path, child.url, child.link)
-        if (typeof childHref !== 'string' || !childHref.trim()) return []
-        const childFallback = typeof child.name === 'string' ? child.name : typeof child.label === 'string' ? child.label : childHref
-        return [{
-          label: normalizeLocalizedText(firstDefined(child.i18n, child.label, child.name), childFallback),
-          href: childHref.trim(),
-          ...(typeof child.external === 'boolean' ? { external: child.external } : {}),
-        }]
-      })
-      if ((typeof href === 'string' && href.trim()) || children.length > 0) {
-        customItems.push({
-          label,
-          ...(typeof href === 'string' && href.trim() ? { href: href.trim() } : {}),
-          ...(typeof value.external === 'boolean' ? { external: value.external } : {}),
-          ...(children.length > 0 ? { children } : {}),
-        })
-        delete menu[key]
-      }
-    }
-  }
-  if (customItems.length > 0 || own(menuInput, 'custom')) menu.custom = customItems
-  return menu
-}
-
-function normalizeAuthors(rawAuthors: unknown): unknown {
-  if (!isRecord(rawAuthors)) return rawAuthors
-  const normalized: RecordValue = {}
-  for (const [key, entry] of Object.entries(rawAuthors)) {
-    if (!isRecord(entry)) {
-      normalized[key] = entry
-      continue
-    }
-    const name = firstDefined(entry.name, entry.nick, key)
-    const link = firstDefined(entry.link, entry.url, '')
-    normalized[key] = {
-      name: typeof name === 'string' ? name : key,
-      ...(typeof entry.slug === 'string' ? { slug: entry.slug } : {}),
-      ...(typeof entry.avatar === 'string' ? { avatar: entry.avatar } : {}),
-      ...(typeof entry.description === 'string' ? { description: entry.description } : {}),
-      ...(typeof link === 'string' ? { link } : {}),
-      ...(entry.socials !== undefined ? { socials: Array.isArray(entry.socials) ? entry.socials : normalizeSocialsMap(entry.socials) } : {}),
-    }
-  }
-  return normalized
-}
-
-function normalizeFooterLinks(rawFooterLinks: unknown): unknown {
-  const list = isRecord(rawFooterLinks) && Array.isArray(rawFooterLinks.data)
-    ? rawFooterLinks.data
-    : Array.isArray(rawFooterLinks)
-      ? rawFooterLinks
-      : undefined
-  if (!list) return rawFooterLinks
-  return list.flatMap((group) => {
-    if (!isRecord(group)) return [group]
-    const title = firstDefined(group.title, group.name)
-    const rawLinks = Array.isArray(group.links) ? group.links : []
-    const links = rawLinks.map((item) => {
-      if (!isRecord(item)) return item
-      const label = firstDefined(item.label, item.name, item.title)
-      const href = firstDefined(item.href, item.url, item.link)
-      return {
-        ...(label !== undefined ? { label } : {}),
-        ...(href !== undefined ? { href } : {}),
-        ...(typeof item.external === 'boolean' ? { external: item.external } : {}),
-      }
-    })
-    return [{ ...(title !== undefined ? { title } : {}), links }]
-  })
-}
-
-function normalizeCopyProtection(rawCopy: unknown): unknown {
-  if (!isRecord(rawCopy)) return rawCopy
-  const next = { ...rawCopy }
-  if (own(next, 'enable')) {
-    setIfMissing(next, 'enabled', next.enable)
-    delete next.enable
-  }
-  return next
-}
+export { normalizeLegacyComments, normalizeLegacyDia } from './legacy-comments-dia.ts'
+export {
+  normalizeAuthors,
+  normalizeCopyProtection,
+  normalizeFooterLinks,
+  normalizeLegacyMenu,
+  normalizeLocalizedText,
+  normalizeSocialsMap,
+} from './legacy-menu-socials.ts'
 
 export function normalizeLegacyConfig(input: unknown, warn: (message: string) => void): unknown {
   if (!isRecord(input)) return input ?? {}
@@ -313,68 +182,9 @@ export function normalizeLegacyConfig(input: unknown, warn: (message: string) =>
     warn('Aurora 2 `police_beian` was moved to `footer.beian.police_number` and `footer.beian.police_link`.')
   }
 
-  const diaLegacy = isRecord(raw.aurora_bot) ? raw.aurora_bot : undefined
-  const dia = isRecord(raw.dia) ? { ...raw.dia } : {}
-  if (diaLegacy) {
-    if (!own(dia, 'enabled') && !own(dia, 'enable')) dia.enabled = diaLegacy.enable ?? diaLegacy.enabled
-    if (!own(dia, 'locale')) dia.locale = normalizeLegacyLocale(diaLegacy.locale)
-    if (!own(dia, 'tips') && Array.isArray(diaLegacy.tips)) dia.tips = diaLegacy.tips
-    if (own(dia, 'enable')) { setIfMissing(dia, 'enabled', dia.enable); delete dia.enable }
-    if (own(dia, 'bot_type') || own(diaLegacy, 'bot_type')) {
-      delete dia.bot_type
-      warn('Aurora 2 aurora_bot.bot_type is not configurable; Aurora 3 includes the Dia character only.')
-    }
-    delete raw.aurora_bot
-    warn('Aurora 2 `aurora_bot` is deprecated; it was normalized to `dia`.')
-  }
-  if (own(dia, 'locale')) dia.locale = normalizeLegacyLocale(dia.locale)
+  const dia = normalizeLegacyDia(raw, warn)
+  const comments = normalizeLegacyComments(raw, warn)
 
-  const comments = isRecord(raw.comments) ? { ...raw.comments } : {}
-  const enabledLegacyProviders = ['waline', 'twikoo', 'valine'].filter((provider) =>
-    isRecord(raw[provider]) && ((raw[provider] as RecordValue).enable === true || (raw[provider] as RecordValue).enabled === true),
-  )
-  const providerConfigs: Record<string, RecordValue> = {}
-  for (const provider of ['valine', 'twikoo', 'waline']) {
-    const current = isRecord(comments[provider]) ? { ...comments[provider] } : {}
-    const legacy = isRecord(raw[provider]) ? { ...raw[provider] } : undefined
-    const merged = { ...(legacy || {}), ...current }
-    const aliases: Record<string, string> = provider === 'valine' ? {
-      appId: 'app_id', appKey: 'app_key', avatarForce: 'avatar_force', requiredFields: 'required_fields',
-    } : provider === 'twikoo' ? {
-      envId: 'env_id', region: 'region',
-    } : {
-      serverURL: 'server_url', serverUrl: 'server_url', requiredMeta: 'required_meta', commentSorting: 'comment_sorting',
-      pageSize: 'page_size', wordLimit: 'word_limit',
-    }
-    const normalized = camelToSnakeKeys(merged, { ...aliases, recentComment: 'recent_comment' })
-    warnUnsupportedProviderFields(provider, normalized, warn)
-    if (normalized.lang !== undefined && normalized.language === undefined) normalized.language = normalizeLegacyLocale(normalized.lang)
-    else if (normalized.language !== undefined) normalized.language = normalizeLegacyLocale(normalized.language)
-    delete normalized.lang
-    providerConfigs[provider] = normalized
-    if (legacy) delete raw[provider]
-  }
-
-  if (isRecord(comments.giscus) && comments.giscus.lang !== undefined) {
-    comments.giscus = { ...comments.giscus, lang: normalizeLegacyLocale(comments.giscus.lang) }
-  }
-
-  if (comments.provider === undefined && enabledLegacyProviders.length > 0) {
-    comments.provider = enabledLegacyProviders[0]
-    if (enabledLegacyProviders.length > 1) warn(`Multiple Aurora 2 comment providers are enabled; using ${enabledLegacyProviders[0]}.`)
-  }
-  if (comments.provider === undefined) comments.provider = 'none'
-  for (const [provider, settings] of Object.entries(providerConfigs)) {
-    if (Object.keys(settings).length > 0) comments[provider] = settings
-    if (settings.recent_comment !== undefined) {
-      const currentRecent = isRecord(comments.recent_comments) ? { ...comments.recent_comments } : {}
-      if (currentRecent.enabled === undefined) currentRecent.enabled = settings.recent_comment
-      comments.recent_comments = currentRecent
-      delete settings.recent_comment
-    }
-    delete settings.enable
-    delete settings.enabled
-  }
   raw.site = site
   raw.theme = theme
   raw.menu = menu

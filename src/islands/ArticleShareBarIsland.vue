@@ -1,29 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  buildAiSummaryPromptPayload,
+  buildAiSummaryServices,
+  buildMarkdownSharePayload,
+  buildSocialShareLinks,
+  type ShareLabels,
+  type SponsorMethodItem,
+} from '../lib/article-share'
+import { writeClipboard } from '../lib/prose-enhancers/clipboard'
 import { canEncodeQr, renderQrSvg } from '../lib/qrcode'
 
-export interface SponsorMethodItem {
-  name: string
-  qr: string
-  url: string
-  color: string
-}
-
-interface ShareLabels {
-  shareArticle: string
-  copy: string
-  copyLink: string
-  linkCopied: string
-  copyMarkdown: string
-  markdownCopied: string
-  aiSummary: string
-  aiPromptCopied: string
-  qrCode: string
-  scanToRead: string
-  systemShare: string
-  sponsor: string
-  sponsorMessage: string
-}
+export type { SponsorMethodItem }
 
 interface Props {
   title: string
@@ -59,84 +47,27 @@ const rootRef = ref<HTMLElement>()
 const resolvedUrl = computed(() => props.canonicalUrl)
 const qrAvailable = computed(() => props.shareEnabled && props.enableQrCode && canEncodeQr(resolvedUrl.value))
 const qrSvgHtml = computed(() => (activePanel.value === 'qr' && qrAvailable.value ? renderQrSvg(resolvedUrl.value) : ''))
-
-function decodeUtf8Base64(encoded: string): string {
-  if (!encoded) return ''
-  try {
-    const binary = window.atob(encoded)
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
-    return new TextDecoder().decode(bytes)
-  } catch {
-    return ''
-  }
-}
-
-const shareLinks = computed(() => {
-  const url = encodeURIComponent(resolvedUrl.value)
-  const text = encodeURIComponent(props.title)
-  return {
-    x: `https://x.com/intent/tweet?text=${text}&url=${url}`,
-    weibo: `https://service.weibo.com/share/share.php?title=${text}&url=${url}`,
-  }
-})
-
-const aiServices = computed(() => {
-  const prompt = encodeURIComponent(`Please summarize the key points of this article "${props.title}": ${resolvedUrl.value}`)
-  return [
-    { name: 'ChatGPT', href: `https://chatgpt.com/?q=${prompt}` },
-    { name: 'Claude', href: `https://claude.ai/new?q=${prompt}` },
-    { name: 'Perplexity', href: `https://www.perplexity.ai/search?q=${prompt}` },
-  ]
-})
-
-function legacyCopy(text: string): boolean {
-  try {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.setAttribute('readonly', '')
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.append(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    area.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch { /* fallback */ }
-  return legacyCopy(text)
-}
+const shareLinks = computed(() => buildSocialShareLinks(props.title, resolvedUrl.value))
+const aiServices = computed(() => buildAiSummaryServices(props.title, resolvedUrl.value))
 
 async function copyPermalink() {
-  if (await copyText(resolvedUrl.value)) {
+  if (await writeClipboard(resolvedUrl.value)) {
     linkCopied.value = true
     window.setTimeout(() => { linkCopied.value = false }, 1600)
   }
 }
 
 async function copyMarkdownSource() {
-  const body = decodeUtf8Base64(props.encodedMarkdown).trim()
-  const payload = `# ${props.title}\n\nSource: ${resolvedUrl.value}\n\n${body}\n`
-  if (await copyText(payload)) {
+  const payload = buildMarkdownSharePayload(props.title, resolvedUrl.value, props.encodedMarkdown)
+  if (await writeClipboard(payload)) {
     mdCopied.value = true
     window.setTimeout(() => { mdCopied.value = false }, 1600)
   }
 }
 
 async function copyAiPrompt() {
-  const body = decodeUtf8Base64(props.encodedMarkdown).trim()
-  const payload = `Please summarize the core takeaways, architecture/technical details, and actionable conclusions of the following article:\n\n# ${props.title}\nURL: ${resolvedUrl.value}\n\n${body}\n`
-  if (await copyText(payload)) {
+  const payload = buildAiSummaryPromptPayload(props.title, resolvedUrl.value, props.encodedMarkdown)
+  if (await writeClipboard(payload)) {
     aiCopied.value = true
     window.setTimeout(() => { aiCopied.value = false }, 1800)
   }

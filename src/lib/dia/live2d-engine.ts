@@ -1,10 +1,13 @@
-const DEEPSEEK_CHAN_REPO_CDN = 'https://cdn.jsdelivr.net/gh/YJackie-Li/DeepSeek-chan@main'
-const CUBISM_CORE_SRC = 'https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js'
-const PIXI_SRC = 'https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js'
-const PIXI_LIVE2D_SRC = 'https://cdn.jsdelivr.net/npm/pixi-live2d-display-lipsyncpatch@0.5.0-ls-8/dist/cubism4.min.js'
+import { ensureCubismMultiMaskPatched, type Cubism4InternalModelProto } from './cubism-mask-patch.ts'
+import {
+  applyDeepSeekChanFraming,
+  buildDeepSeekChanModelSettings,
+  STAGE_HEIGHT,
+  STAGE_WIDTH,
+} from './deepseek-model-config.ts'
+import { CUBISM_CORE_SRC, loadExternalScript, PIXI_LIVE2D_SRC, PIXI_SRC } from './script-loader.ts'
 
-export const STAGE_WIDTH = 176
-export const STAGE_HEIGHT = 204
+export { STAGE_HEIGHT, STAGE_WIDTH }
 
 interface Live2DModelInstance {
   x: number
@@ -30,88 +33,6 @@ interface PixiApplicationInstance {
   destroy: (removeView?: boolean, stageOptions?: Record<string, boolean>) => void
 }
 
-interface CubismRendererLike {
-  initialize: (model: unknown, maskBufferCount?: number) => void
-  __auroraMaskWrapped?: boolean
-}
-
-const scriptCache = new Map<string, Promise<boolean>>()
-
-function loadExternalScript(src: string): Promise<boolean> {
-  if (scriptCache.has(src)) return scriptCache.get(src)!
-  const promise = new Promise<boolean>((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`)
-    if (existing && existing.dataset.loaded === 'true') {
-      resolve(true)
-      return
-    }
-    const script = document.createElement('script')
-    script.src = src
-    script.async = true
-    script.crossOrigin = 'anonymous'
-    script.referrerPolicy = 'no-referrer'
-    script.onload = () => {
-      script.dataset.loaded = 'true'
-      resolve(true)
-    }
-    script.onerror = () => {
-      script.remove()
-      scriptCache.delete(src)
-      resolve(false)
-    }
-    document.head.append(script)
-  })
-  scriptCache.set(src, promise)
-  return promise
-}
-
-function buildDeepSeekChanModelSettings(customUrl: string) {
-  if (customUrl) return customUrl
-  return {
-    url: `${DEEPSEEK_CHAN_REPO_CDN}/${encodeURIComponent('大肥鱼.model3.json')}`,
-    Version: 3,
-    FileReferences: {
-      Moc: encodeURIComponent('大肥鱼.moc3'),
-      Textures: [0, 1, 2, 3, 4].map((idx) => `${encodeURIComponent('大肥鱼.4096')}/texture_0${idx}.png`),
-      Physics: encodeURIComponent('大肥鱼.physics3.json'),
-      DisplayInfo: encodeURIComponent('大肥鱼.cdi3.json'),
-      Expressions: [
-        { Name: 'default', File: `Exp3/${encodeURIComponent('默认体型.exp3.json')}` },
-        { Name: 'basin', File: `Exp3/${encodeURIComponent('钢盆.exp3.json')}` },
-        { Name: 'heart', File: `Exp3/${encodeURIComponent('爱心眼.exp3.json')}` },
-        { Name: 'blush', File: `Exp3/${encodeURIComponent('脸红.exp3.json')}` },
-        { Name: 'pout', File: `Exp3/${encodeURIComponent('＞＜.exp3.json')}` },
-        { Name: 'loading', File: `Exp3/${encodeURIComponent('加载.exp3.json')}` },
-        { Name: 'glasses', File: `Exp3/${encodeURIComponent('黑框眼镜.exp3.json')}` },
-        { Name: 'smug', File: `Exp3/${encodeURIComponent('屑屑眼.exp3.json')}` },
-        { Name: 'dizzy', File: `Exp3/${encodeURIComponent('圈圈眼.exp3.json')}` },
-      ],
-      Motions: {
-        Idle: [{ File: 'Animation/IDLE.motion3.json' }],
-        Tap: [
-          { File: `Animation/${encodeURIComponent('狗尾草切换出来.motion3.json')}` },
-          { File: `Animation/${encodeURIComponent('默认手切举手.motion3.json')}` },
-          { File: `Animation/${encodeURIComponent('竖手指切出来动画.motion3.json')}` },
-        ],
-      },
-    },
-    Groups: [
-      { Target: 'Parameter', Name: 'EyeBlink', Ids: ['ParamEyeROpen', 'ParamEyeLOpen'] },
-      { Target: 'Parameter', Name: 'LipSync', Ids: [] },
-    ],
-  }
-}
-
-function wrapRendererInitialize(renderer: CubismRendererLike | undefined) {
-  if (!renderer || typeof renderer.initialize !== 'function' || renderer.__auroraMaskWrapped) return
-  const origRendererInit = renderer.initialize.bind(renderer)
-  renderer.initialize = (model: unknown, maskBufferCount?: number) => {
-    const count = typeof maskBufferCount === 'number' && maskBufferCount >= 4 ? maskBufferCount : 4
-    origRendererInit(model, count)
-  }
-  renderer.__auroraMaskWrapped = true
-}
-
 export interface Live2DControllerOptions {
   getCanvas: () => HTMLCanvasElement | undefined
   canBoot: () => boolean
@@ -133,6 +54,7 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
   let live2dModel: Live2DModelInstance | null = null
   let boundCanvas: HTMLCanvasElement | null = null
   let bootTimer: ReturnType<typeof setTimeout> | undefined
+  let removeBootListeners: (() => void) | null = null
   let loading = false
   let ready = false
   let disposed = false
@@ -150,19 +72,11 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
       boundCanvas = null
     }
     if (live2dModel) {
-      try {
-        live2dModel.destroy({ children: true, texture: true, baseTexture: true })
-      } catch {
-        // Ignore teardown errors on already-lost WebGL contexts.
-      }
+      try { live2dModel.destroy({ children: true, texture: true, baseTexture: true }) } catch { /* lost context */ }
       live2dModel = null
     }
     if (pixiApp) {
-      try {
-        pixiApp.destroy(false, { children: true, texture: true, baseTexture: true })
-      } catch {
-        // Ignore teardown errors on already-lost WebGL contexts.
-      }
+      try { pixiApp.destroy(false, { children: true, texture: true, baseTexture: true }) } catch { /* lost context */ }
       pixiApp = null
     }
   }
@@ -175,19 +89,7 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
 
   const applyFraming = (framing: 'bust' | 'full') => {
     currentFraming = framing
-    if (!live2dModel) return
-    const origW = live2dModel.internalModel?.originalWidth || 3749
-    if (framing === 'bust') {
-      const scale = (STAGE_WIDTH / origW) * 1.32
-      live2dModel.scale.set(scale)
-      live2dModel.x = (STAGE_WIDTH - origW * scale) / 2
-      live2dModel.y = -475 * scale
-    } else {
-      const scale = (STAGE_HEIGHT - 8) / 6850
-      live2dModel.scale.set(scale)
-      live2dModel.x = (STAGE_WIDTH - origW * scale) / 2
-      live2dModel.y = -480 * scale
-    }
+    if (live2dModel) applyDeepSeekChanFraming(live2dModel, framing)
   }
 
   const boot = async () => {
@@ -209,54 +111,14 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
         PIXI?: {
           Application: new (opts: Record<string, unknown>) => PixiApplicationInstance
           live2d?: {
-            Cubism4InternalModel?: {
-              prototype: {
-                init: () => void
-                __auroraMultiMaskPatched?: boolean
-              }
-            }
-            Live2DModel: {
-              from: (source: unknown, opts?: Record<string, unknown>) => Promise<Live2DModelInstance>
-            }
+            Cubism4InternalModel?: { prototype: Cubism4InternalModelProto }
+            Live2DModel: { from: (source: unknown, opts?: Record<string, unknown>) => Promise<Live2DModelInstance> }
           }
         }
       }
       if (!win.PIXI?.live2d?.Live2DModel) return
 
-      // DeepSeek-chan (Cubism 5) uses 49 unique clipping mask groups (> Cubism's single-texture 36-mask limit).
-      // Intercept `renderer.initialize` on first assignment inside `init()` so 4 mask buffers (128 slots) are
-      // allocated in a single pass without creating an orphaned default 1-buffer FBO first.
-      const internalProto = win.PIXI.live2d.Cubism4InternalModel?.prototype
-      if (internalProto && !internalProto.__auroraMultiMaskPatched) {
-        const origInit = internalProto.init
-        internalProto.init = function patchedCubismInit(this: { renderer?: CubismRendererLike }) {
-          let currentRenderer = this.renderer
-          if (currentRenderer) wrapRendererInitialize(currentRenderer)
-          Object.defineProperty(this, 'renderer', {
-            configurable: true,
-            enumerable: true,
-            get() {
-              return currentRenderer
-            },
-            set(next: CubismRendererLike | undefined) {
-              wrapRendererInitialize(next)
-              currentRenderer = next
-            },
-          })
-          try {
-            origInit.call(this)
-          } finally {
-            Object.defineProperty(this, 'renderer', {
-              configurable: true,
-              enumerable: true,
-              writable: true,
-              value: currentRenderer,
-            })
-          }
-        }
-        internalProto.__auroraMultiMaskPatched = true
-      }
-
+      ensureCubismMultiMaskPatched(win.PIXI.live2d.Cubism4InternalModel?.prototype)
       activeCanvas.addEventListener('webglcontextlost', onContextLost)
       boundCanvas = activeCanvas
 
@@ -279,11 +141,7 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
       })
 
       if (disposed) {
-        try {
-          model.destroy({ children: true, texture: true, baseTexture: true })
-        } catch {
-          // Ignore teardown errors.
-        }
+        try { model.destroy({ children: true, texture: true, baseTexture: true }) } catch { /* ignore */ }
         destroyWebGLResources()
         return
       }
@@ -294,15 +152,12 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
       void model.motion('Idle', 0)
       setReady(true)
     } catch {
-      // Destroy any half-initialized PIXI WebGL context & 60fps ticker so static portrait fallback stays zero-cost.
       destroyWebGLResources()
       setReady(false)
     } finally {
       loading = false
     }
   }
-
-  let removeBootListeners: (() => void) | null = null
 
   const scheduleBoot = () => {
     if (disposed || !options.canBoot()) return
@@ -323,8 +178,7 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
       if (document.readyState === 'complete') triggerBoot()
     }
     const armIdleTimer = () => {
-      if (disposed) return
-      bootTimer = setTimeout(triggerBoot, 2200)
+      if (!disposed) bootTimer = setTimeout(triggerBoot, 2200)
     }
     removeBootListeners = cleanupSchedule
     window.addEventListener('pointermove', onFirstPointer, { passive: true })
@@ -349,9 +203,7 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
   }
 
   const tapRandom = () => {
-    if (live2dModel && ready) {
-      void live2dModel.motion('Tap', Math.floor(Math.random() * 3))
-    }
+    if (live2dModel && ready) void live2dModel.motion('Tap', Math.floor(Math.random() * 3))
   }
 
   const focusAt = (clientX: number, clientY: number) => {
@@ -368,12 +220,5 @@ export function createLive2DController(options: Live2DControllerOptions): Live2D
     setReady(false)
   }
 
-  return {
-    scheduleBoot,
-    applyFraming,
-    triggerExpression,
-    tapRandom,
-    focusAt,
-    dispose,
-  }
+  return { scheduleBoot, applyFraming, triggerExpression, tapRandom, focusAt, dispose }
 }

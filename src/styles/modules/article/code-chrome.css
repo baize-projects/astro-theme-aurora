@@ -1,0 +1,146 @@
+/* macOS Code Window Chrome + Dual-Theme Shiki + Highlight Bar */
+.post-html pre {
+  position: relative;
+  overflow: auto;
+  margin: 1.6rem 0;
+  padding: 2.85rem 1.25rem 1.15rem;
+  border: 1px solid var(--code-border);
+  border-radius: .9rem;
+  background: var(--code-surface) !important;
+  color: var(--code-text) !important;
+  font-size: .87rem;
+  line-height: 1.68;
+  box-shadow: var(--accent-shadow);
+}
+html[data-theme='dark'] .post-html .astro-code,
+html[data-theme='dark'] .post-html .astro-code span,
+html.no-js[data-default-theme='dark'] .post-html .astro-code,
+html.no-js[data-default-theme='dark'] .post-html .astro-code span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
+.post-html pre::before {
+  content: attr(data-code-title);
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2.2rem;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 7.2rem 0 4.2rem;
+  border-bottom: 1px solid var(--code-border);
+  background-color: var(--code-header-bg);
+  background-image:
+    radial-gradient(circle, #ff5f56 4.5px, transparent 5px),
+    radial-gradient(circle, #ffbd2e 4.5px, transparent 5px),
+    radial-gradient(circle, #27c93f 4.5px, transparent 5px);
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+  background-position: 14px center, 30px center, 46px center;
+  color: var(--code-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .74rem;
+  font-weight: 600;
+  line-height: 2.2rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-lang-badge {
+  position: absolute;
+  top: .4rem;
+  right: 4.35rem;
+  z-index: 2;
+  padding: .12rem .48rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-accent) 14%, transparent);
+  color: var(--text-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .03em;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.code-copy-button {
+  position: absolute;
+  top: .36rem;
+  right: .65rem;
+  z-index: 2;
+  padding: .16rem .58rem;
+  border: 1px solid var(--code-border);
+  border-radius: .42rem;
+  background: var(--background-secondary);
+  color: var(--code-text);
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: border-color .2s ease, color .2s ease, background-color .2s ease;
+}
+.code-copy-button:hover { border-color: var(--text-accent); color: var(--text-accent); }
+.post-html pre[data-line-numbers] .line::before { content: attr(data-line); display: inline-block; width: 2rem; margin-right: .85rem; color: var(--code-muted); opacity: .7; text-align: right; user-select: none; }
+.post-html pre .line.highlighted-line {
+  display: inline-block;
+  width: calc(100% + 2.5rem);
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem 0 calc(1.25rem - 3px);
+  border-left: 3px solid var(--text-accent);
+  background: color-mix(in srgb, var(--text-accent) 12%, transparent);
+}
+.post-html pre .line.diff-add,
+.post-html pre .line.diff-remove,
+.post-html pre .line.warning-line,
+.post-html pre .line.error-line {
+  position: relative;
+  display: inline-block;
+  width: calc(100% + 2.5rem);
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem 0 calc(1.25rem - 3px);
+}
+.post-html pre .line.diff-add {
+  border-left: 3px solid #10b981;
+  background: rgba(16, 185, 129, .14);
+}
+.post-html pre .line.diff-add::after {
+  content: '+';
+  position: absolute;
+  left: .34rem;
+  color: #10b981;
+  font-weight: 800;
+  pointer-events: none;
+}
+.post-html pre .line.diff-remove {
+  border-left: 3px solid #ef4444;
+  background: rgba(239, 68, 68, .14);
+  opacity: .88;
+}
+.post-html pre .line.diff-remove::after {
+  content: '−';
+  position: absolute;
+  left: .34rem;
+  color: #ef4444;
+  font-weight: 800;
+  pointer-events: none;
+}
+.post-html pre .line.warning-line {
+  border-left: 3px solid var(--custom-quote-warning);
+  background: color-mix(in srgb, var(--custom-quote-warning) 14%, transparent);
+}
+.post-html pre .line.error-line {
+  border-left: 3px solid var(--custom-quote-danger);
+  background: color-mix(in srgb, var(--custom-quote-danger) 14%, transparent);
+}
+.post-html pre.has-focused-lines .line:not(.focused-line) {
+  opacity: .38;
+  filter: blur(.45px);
+  transition: opacity .22s ease, filter .22s ease;
+}
+.post-html pre.has-focused-lines:hover .line:not(.focused-line),
+.post-html pre.has-focused-lines:focus-within .line:not(.focused-line) {
+  opacity: 1;
+  filter: none;
+}
