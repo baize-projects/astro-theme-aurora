@@ -13,12 +13,14 @@ const currentPath = withoutBase(Astro.url.pathname)
 const menu = menuFor(locale)
 const messages = messagesFor(locale)
 const isExternal = (href: string) => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)
+const logoSrc = config.site.logo ? publicAssetPath(config.site.logo) : ''
+const brandSubtitle = config.site.subtitle || 'AURORA 3.0'
 ---
 <header class="site-header">
   <div class="site-header__inner">
     <a class="site-logo" href={localizedSitePath('/', locale)} aria-label={config.site.title}>
-      <img src={publicAssetPath(config.site.logo)} alt="" />
-      <span><strong>{config.site.author}</strong><small>{config.site.subtitle || 'AURORA 3.0'}</small></span>
+      {logoSrc && <img src={logoSrc} alt="" />}
+      <span><strong>{config.site.author}</strong><small>{brandSubtitle}</small></span>
     </a>
     <nav class="desktop-navigation" aria-label={messages.primaryNavigation}>
       {menu.map((item) => (
@@ -30,6 +32,6 @@ const isExternal = (href: string) => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)
       <LocaleSwitcher locale={locale} links={localeLinks} label={messages.language} switchTo={messages.switchTo} />
       <ThemeIsland client:load messages={messages} />
     </div>
-    <MobileMenuIsland client:load menu={menu} logo={publicAssetPath(config.site.logo)} locale={locale} localeLinks={localeLinks} messages={messages} />
+    <MobileMenuIsland client:load menu={menu} logo={logoSrc} brandName={config.site.author} brandSubtitle={brandSubtitle} locale={locale} localeLinks={localeLinks} messages={messages} />
   </div>
 </header>

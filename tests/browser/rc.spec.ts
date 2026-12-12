@@ -45,6 +45,7 @@ test('Pagefind search returns a real result and navigates with the configured ba
     await expect.poll(async () => page.locator('.search-result').count(), { message: `Pagefind query: ${query}` }).toBeGreaterThan(0)
   }
   await input.fill('Aurora')
+  await expect(page.locator('.search-result .search-hit-title').first()).not.toBeEmpty()
   const href = await page.locator('.search-result').first().getAttribute('href')
   expect(href).toContain(basePath)
   await page.locator('.search-result').first().click()
@@ -53,12 +54,18 @@ test('Pagefind search returns a real result and navigates with the configured ba
 
 test('Chinese Pagefind search stays inside the Chinese locale', async ({ page }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_PAGES), 'The RC suite targets the standalone Astro build.')
+  const entryResponse = await page.request.get(route('/pagefind/pagefind-entry.json'))
+  expect(entryResponse.ok()).toBeTruthy()
+  const pagefindMeta = await entryResponse.json()
+  expect(pagefindMeta.languages?.en?.page_count).toBe(2)
+  expect(pagefindMeta.languages?.['zh-cn']?.page_count).toBe(2)
   await page.goto(route('/cn/search/'))
   const input = page.getByRole('searchbox', { name: '搜索' })
   await expect(page.locator('astro-island:has(input.search-input)')).not.toHaveAttribute('ssr', '')
   for (const query of ['迁移', '中文', 'Aurora 迁移']) {
     await input.fill(query)
     await expect.poll(async () => page.locator('.search-result').count(), { message: `Chinese Pagefind query: ${query}` }).toBeGreaterThan(0)
+    await expect(page.locator('.search-result .search-hit-title').first()).not.toBeEmpty()
     await expect(page.locator('.search-result').first()).toHaveAttribute('href', /\/cn\//)
   }
 })
@@ -96,6 +103,10 @@ test('lightbox, code copy, mobile menu and persisted theme work', async ({ brows
   await page.locator('.code-copy-button').click()
   await expect(page.locator('.code-copy-button')).not.toHaveText('Unavailable')
 
+  await page.locator('.post-html img').click({ force: true })
+  await expect(page.getByRole('button', { name: 'Close image' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lightbox-dialog')).toHaveCount(0)
   await page.locator('.post-html img').click({ force: true })
   await expect(page.getByRole('button', { name: 'Close image' })).toBeVisible()
   await page.getByRole('button', { name: 'Close image' }).click()
@@ -164,6 +175,9 @@ test('static article and navigation remain readable with JavaScript disabled', a
     await expect(page.locator('main')).toBeVisible()
     await expect(page.locator('body')).not.toContainText('The search index is unavailable')
   }
+  await page.goto(route('/cn/post/unicode-torture/'))
+  await expect(page.locator('.sidebar')).toBeVisible()
+  await page.goto(route('/'))
   await expect(page.locator('nav[aria-label="Primary navigation"]')).toBeVisible()
   await noJs.close()
 })

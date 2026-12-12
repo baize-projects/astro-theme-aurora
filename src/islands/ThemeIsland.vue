@@ -1,27 +1,46 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { AuroraMessages } from '../lib/i18n'
 
 type Theme = 'light' | 'dark'
 const theme = ref<Theme>('light')
 const props = defineProps<{ messages: Pick<AuroraMessages, 'useLightTheme' | 'useDarkTheme'> }>()
+let themeObserver: MutationObserver | undefined
+let systemTheme: MediaQueryList | undefined
 
 function currentTheme(): Theme {
   const value = document.documentElement.dataset.theme
   return value === 'dark' || value === 'light'
     ? value
-    : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : (systemTheme?.matches ?? window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+}
+
+function syncTheme() {
+  theme.value = currentTheme()
 }
 
 function setTheme(next: Theme, persist = true) {
   theme.value = next
   document.documentElement.dataset.theme = next
-  if (persist) localStorage.setItem('aurora-theme', next)
+  if (persist) {
+    try { localStorage.setItem('aurora-theme', next) } catch { /* storage restricted */ }
+  }
 }
 
 function toggle() { setTheme(theme.value === 'dark' ? 'light' : 'dark') }
 
-onMounted(() => { theme.value = currentTheme() })
+onMounted(() => {
+  systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+  syncTheme()
+  themeObserver = new MutationObserver(syncTheme)
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  systemTheme.addEventListener('change', syncTheme)
+})
+
+onBeforeUnmount(() => {
+  themeObserver?.disconnect()
+  systemTheme?.removeEventListener('change', syncTheme)
+})
 </script>
 
 <template>

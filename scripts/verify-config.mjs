@@ -175,6 +175,33 @@ aurora_bot:
   assert.equal(legacy.footer.beian.policeNumber, '公安 123')
   assert.ok(aliasesWarnings.some((warning) => warning.includes('aurora_bot')))
 
+  const combinedBeianWarnings = []
+  const combinedBeianPath = resolve(temporaryRoot, 'combined-beian.yml')
+  writeFileSync(combinedBeianPath, `
+site:
+  beian:
+    number: 京ICP备12345678号
+    link: https://beian.miit.gov.cn
+police_beian:
+  number: 京公网安备11010502000001号
+  link: https://beian.mps.gov.cn
+comments:
+  valine:
+    language: zh_CN
+`, 'utf8')
+  const combinedBeian = loadAuroraConfig({
+    configPath: combinedBeianPath,
+    cwd: temporaryRoot,
+    env: {},
+    onWarning: (message) => combinedBeianWarnings.push(message),
+  })
+  assert.equal(combinedBeian.footer.beian.number, '京ICP备12345678号')
+  assert.equal(combinedBeian.footer.beian.link, 'https://beian.miit.gov.cn')
+  assert.equal(combinedBeian.footer.beian.policeNumber, '京公网安备11010502000001号')
+  assert.equal(combinedBeian.footer.beian.policeLink, 'https://beian.mps.gov.cn')
+  assert.equal(combinedBeian.comments.valine.language, 'zh-CN')
+  assert.equal(combinedBeianWarnings.length, 2)
+
   throwsWith(() => load('site:\n  title: [unfinished\n'), /Unable to parse .*line/i)
   throwsWith(() => load('theme:\n  profile_shape: triangle\n'), /theme\.profile_shape/)
   throwsWith(() => load('comments:\n  provider: unknown\n'), /comments\.provider/)

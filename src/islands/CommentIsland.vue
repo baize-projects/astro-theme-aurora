@@ -22,6 +22,7 @@ const props = defineProps<Props>()
 const host = ref<HTMLElement>()
 const status = ref('')
 let valineThemeObserver: MutationObserver | undefined
+let walineInstance: { destroy?: () => void } | undefined
 const identity = computed(() => commentIdentity(props.provider, {
   legacyUid: props.legacyUid, canonicalPath: props.canonicalPath, legacyPath: props.legacyPath,
 }))
@@ -74,8 +75,8 @@ onMounted(async () => {
         el: host.value, path: identity.value, lang: providerLanguage.value,
       })
     } else {
-      const Waline = client as unknown as { init(options: Record<string, unknown>): unknown }
-      await Waline.init({
+      const Waline = client as unknown as { init(options: Record<string, unknown>): { destroy?: () => void } | Promise<{ destroy?: () => void }> | undefined }
+      walineInstance = await Waline.init({
         el: host.value, serverURL: props.settings.serverUrl, path: identity.value, lang: providerLanguage.value,
         reaction: props.settings.reaction, login: props.settings.login, meta: props.settings.meta,
         requiredMeta: props.settings.requiredMeta, commentSorting: props.settings.commentSorting,
@@ -89,7 +90,10 @@ onMounted(async () => {
   }
 })
 
-onBeforeUnmount(() => valineThemeObserver?.disconnect())
+onBeforeUnmount(() => {
+  valineThemeObserver?.disconnect()
+  walineInstance?.destroy?.()
+})
 </script>
 
 <template>

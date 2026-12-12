@@ -2,11 +2,12 @@
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import Pagination from '../../components/Pagination.astro'
+import { config } from '../../lib/config'
 import { archivePosts, paginate } from '../../lib/posts'
-import { isPublicPost } from '../../lib/content'
+import { isLocale, isPublicPost } from '../../lib/content'
 import { archivePath, localizedSitePath, postPath } from '../../lib/routing'
-import { isLocale } from '../../lib/content'
 import { messagesFor } from '../../lib/i18n'
+
 export async function getStaticPaths() {
   const archivePageSize = 12
   const posts = archivePosts((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'en')))
@@ -26,7 +27,7 @@ const hasChineseCounterpart = page <= chinesePageCount
 const localeLinks = { en: archivePath(page, locale), 'zh-CN': hasChineseCounterpart ? archivePath(page, 'zh-CN') : localizedSitePath('/archives/', 'zh-CN') }
 ---
 
-<BaseLayout title={`${messages.archives} ${page} · Aurora`} canonicalPath={archivePath(page, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={hasChineseCounterpart ? localeLinks : {}}>
+<BaseLayout title={`${messages.archives} ${page} · ${config.site.title}`} canonicalPath={archivePath(page, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={hasChineseCounterpart ? localeLinks : {}}>
   <section class="taxonomy-page">
     <p class="eyebrow">{messages.timeline}</p>
     <h1 class="page-heading">{messages.archives} <span>· {page}</span></h1>

@@ -9,24 +9,33 @@ export function sortByDate(posts: Post[]): Post[] {
   return [...posts].sort((a, b) => (b.data.date.valueOf() - a.data.date.valueOf()) || a.id.localeCompare(b.id))
 }
 
+export function sortHomePosts(posts: Post[]): Post[] {
+  return [...posts].sort((a, b) =>
+    (Number(Boolean(b.data.pinned)) - Number(Boolean(a.data.pinned)))
+    || (b.data.date.valueOf() - a.data.date.valueOf())
+    || a.id.localeCompare(b.id),
+  )
+}
+
 export function publicPosts(posts: Post[]): Post[] { return posts.filter(isPublicPost) }
 
 export function selectHomePosts(posts: Post[], featureEnabled = true): HomeSelection {
-  const sorted = sortByDate(publicPosts(posts))
+  const sorted = sortHomePosts(publicPosts(posts))
   const capacity = 3
   if (!featureEnabled || sorted.length < capacity) {
     return { posts: sorted, features: sorted.slice(0, 1), mode: 'pin' }
   }
+  const byDate = sortByDate(publicPosts(posts))
   const selected: Post[] = []
   const selectedIds = new Set<string>()
-  for (const post of sorted) {
+  for (const post of byDate) {
     if (post.data.feature && selected.length < capacity) { selected.push(post); selectedIds.add(post.id) }
   }
   for (const post of sorted) {
     if (selected.length >= capacity) break
     if (!selectedIds.has(post.id)) { selected.push(post); selectedIds.add(post.id) }
   }
-  const features = [...selected].sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf())
+  const features = [...selected].sort((a, b) => (b.data.date.valueOf() - a.data.date.valueOf()) || a.id.localeCompare(b.id))
   return { posts: [...features, ...sorted.filter((post) => !selectedIds.has(post.id))], features, mode: 'feature' }
 }
 

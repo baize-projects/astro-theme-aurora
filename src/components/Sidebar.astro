@@ -1,25 +1,29 @@
 ---
 import type { CollectionEntry } from 'astro:content'
 import { config, profileShapeClass } from '../lib/config'
+import { countWords } from '../lib/content'
 import { publicAssetPath, tagPath } from '../lib/routing'
-import { collectTags } from '../lib/taxonomy'
+import { collectCategories, collectTags } from '../lib/taxonomy'
 import Icon from './Icon.astro'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { commentHref, demoComments, demoProfile, isDemoBuild } from '../lib/showcase'
 import { safeExternalUrl } from '../lib/urls'
 import RecentCommentsIsland from '../islands/RecentCommentsIsland.vue'
 import { adapterFor } from '../lib/comment-adapters'
+
 interface Props { posts: CollectionEntry<'posts'>[]; locale?: AuroraLocale }
 const { posts, locale = 'en' } = Astro.props
 const messages = messagesFor(locale)
 const allTags = collectTags(posts)
 const tags = allTags.slice(0, 14)
-const words = posts.reduce((sum, post) => sum + (post.body?.trim().split(/\s+/).length || 0), 0)
-const categories = new Set(posts.flatMap((post) => post.data.categories)).size
+const words = posts.reduce((sum, post) => sum + countWords(post.body || ''), 0)
+const categories = collectCategories(posts).length
 const showcase = isDemoBuild()
-const author = showcase ? { name: demoProfile[locale].name, description: demoProfile[locale].description, avatar: demoProfile[locale].avatar } : { name: config.site.author, description: config.site.description, avatar: config.site.avatar }
+const author = showcase
+  ? { name: demoProfile[locale].name, description: demoProfile[locale].description, avatar: demoProfile[locale].avatar }
+  : { name: config.site.author, description: config.site.description, avatar: config.site.avatar }
 const legacyAuthorSocials = showcase ? [] : Object.entries(posts[0]?.data.author.socials || {}).flatMap(([label, value]) => {
-  const href = typeof value === 'string' ? value : value?.link
+  const href = typeof value === 'string' ? value : (value?.href || value?.link)
   const safeHref = safeExternalUrl(href)
   return safeHref ? [{ label, href: safeHref, icon: label.toLowerCase() === 'github' ? 'github' as const : 'link' as const }] : []
 })
@@ -31,14 +35,15 @@ const demoSocials = demoProfile[locale].socials.flatMap((social) => {
   const href = safeExternalUrl(social.href)
   return href ? [{ label: social.label, href, icon: social.label.toLowerCase() === 'github' ? 'github' as const : 'link' as const }] : []
 })
-const socialLinks = showcase ? demoSocials : legacyAuthorSocials.length ? legacyAuthorSocials : siteSocials
+const socialLinks = showcase ? demoSocials : siteSocials.length ? siteSocials : legacyAuthorSocials
 const socialIcon = (icon: 'github' | 'link'): 'github' | 'link' => icon
+const profileAvatar = author.avatar || config.site.logo || '/favicon.svg'
 ---
 
-  <aside class="sidebar" aria-label={messages.home}>
+<aside class="sidebar" aria-label={messages.home}>
   <section class="profile-card highlighted" data-dia="author">
     <div class="profile-card__inner">
-      <img class:list={["profile-card__avatar", profileShapeClass()]} src={publicAssetPath(author.avatar || '/favicon.svg')} alt={author.name} />
+      <img class:list={["profile-card__avatar", profileShapeClass()]} src={publicAssetPath(profileAvatar)} alt={author.name} />
       <h2>{author.name}</h2>
       <span class="gradient-rule" aria-hidden="true"></span>
       <p>{author.description || config.site.description}</p>
@@ -59,7 +64,7 @@ const socialIcon = (icon: 'github' | 'link'): 'github' | 'link' => icon
     </div>
   </section>
 
-    <section class="sidebar-box recent-comments" aria-labelledby="recent-comments-title">
+  <section class="sidebar-box recent-comments" aria-labelledby="recent-comments-title">
     <h2 id="recent-comments-title" class="sidebar-title"><span>{messages.comments}</span><i aria-hidden="true"></i></h2>
     {showcase ? <ul class="recent-comment-list">{demoComments[locale].map((comment) => <li><img src={comment.avatar} alt="" loading="lazy" /><div><a href={commentHref(comment, locale)}>{comment.name}</a><p>{comment.text}</p><time datetime={comment.date}>{comment.date}</time></div></li>)}</ul>
       : !config.comments.enabled ? <p class="empty-state"><span aria-hidden="true"></span> {messages.noCommentsConfigured}</p>

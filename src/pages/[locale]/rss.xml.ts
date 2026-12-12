@@ -1,7 +1,7 @@
 import rss from '@astrojs/rss'
 import { getCollection } from 'astro:content'
 import { config } from '../../lib/config'
-import { isFeedPost, isLocale, excerptFromBody } from '../../lib/content'
+import { excerptFromBody, isFeedPost, isLocale, resolveAuthorName } from '../../lib/content'
 import { archivePosts } from '../../lib/posts'
 import { routeManifestEntryForLocale, sitePath } from '../../lib/routing'
 
@@ -35,7 +35,7 @@ export async function GET({ site }: { site?: URL }) {
       pubDate: post.data.date,
       link: new URL(sitePath(routeManifestEntryForLocale(post, 'zh-CN').canonicalPath), origin).toString(),
       categories: post.data.categories,
-      author: post.data.author.name,
+      author: resolveAuthorName(post.data.author, config.site.author),
     })),
   })
 }

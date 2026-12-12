@@ -9,9 +9,10 @@ import { safeExternalUrl } from '../lib/urls'
 interface Props { locale?: AuroraLocale }
 const { locale = 'en' } = Astro.props
 const messages = messagesFor(locale)
+const fallbackAvatar = publicAssetPath(config.site.logo || '/favicon.svg')
 const links = isDemoBuild() ? demoLinks[locale] : config.links.flatMap((link) => {
   const url = safeExternalUrl(link.url)
-  return url ? [{ ...link, url, avatar: link.avatar ? publicAssetPath(link.avatar) : '/favicon.svg' }] : []
+  return url ? [{ ...link, url, avatar: link.avatar ? publicAssetPath(link.avatar) : fallbackAvatar }] : []
 })
 const groups = [...new Set(links.map((link) => link.category))]
 ---

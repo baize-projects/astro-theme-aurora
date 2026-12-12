@@ -2,10 +2,10 @@
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import Pagination from '../../components/Pagination.astro'
+import { config } from '../../lib/config'
 import { archivePosts, paginate } from '../../lib/posts'
-import { isPublicPost } from '../../lib/content'
+import { isLocale, isPublicPost } from '../../lib/content'
 import { localizedSitePath, postPath } from '../../lib/routing'
-import { isLocale } from '../../lib/content'
 import { messagesFor } from '../../lib/i18n'
 
 const locale = 'en' as const
@@ -18,7 +18,7 @@ const years = new Map<number, typeof posts>()
 for (const post of current.items) { const year = post.data.date.getFullYear(); years.set(year, [...(years.get(year) || []), post]) }
 ---
 
-<BaseLayout title={`${messages.archives} · Aurora`} canonicalPath="/archives/" lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
+<BaseLayout title={`${messages.archives} · ${config.site.title}`} canonicalPath="/archives/" lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
   <section class="taxonomy-page">
     <p class="eyebrow">{messages.timeline}</p>
     <h1 class="page-heading">{messages.archives}</h1>

@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(new URL('../docs-site', import.meta.url).pathname)
+const root = resolve(fileURLToPath(new URL('../docs-site', import.meta.url)))
 const english = resolve(root, 'en')
 const chinese = resolve(root, 'cn')
 const intentionalEnglishOnly = new Set(['index.md'])
@@ -61,10 +62,10 @@ for (const file of sourceFiles) {
 for (const match of configText.matchAll(/link: '(\/(?!\/)[^']+)'/g)) links.add(match[1])
 for (const link of links) {
   const normalized = link.replace(/\/$/, '')
-  const relative = normalized === '/cn' ? '' : normalized.startsWith('/cn/') ? normalized.slice(4) : normalized.slice(1)
+  const relativePath = normalized === '/cn' ? '' : normalized.startsWith('/cn/') ? normalized.slice(4) : normalized.slice(1)
   const localeRoot = normalized.startsWith('/cn') ? chinese : english
-  const target = relative ? resolve(localeRoot, `${relative}.md`) : resolve(root, normalized.startsWith('/cn') ? 'cn/index.md' : 'index.md')
-  const indexTarget = relative ? resolve(localeRoot, relative, 'index.md') : target
+  const target = relativePath ? resolve(localeRoot, `${relativePath}.md`) : resolve(root, normalized.startsWith('/cn') ? 'cn/index.md' : 'index.md')
+  const indexTarget = relativePath ? resolve(localeRoot, relativePath, 'index.md') : target
   assert.ok(existsSync(target) || existsSync(indexTarget), `Broken Docs link: ${link}`)
 }
 console.log(`Verified bilingual Docs parity: ${englishPages.length} English and ${chinesePages.size} Chinese Markdown pages`)

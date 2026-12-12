@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(new URL('..', import.meta.url).pathname)
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const readme = readFileSync(resolve(root, 'README.md'), 'utf8')
 const expectedLinks = [
   'https://yanpuzhen.github.io/astro-theme-aurora/',

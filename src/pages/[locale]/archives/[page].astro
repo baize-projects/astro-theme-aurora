@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../../layouts/BaseLayout.astro'
 import Pagination from '../../../components/Pagination.astro'
+import { config } from '../../../lib/config'
 import { archivePosts, paginate } from '../../../lib/posts'
 import { isLocale, isPublicPost } from '../../../lib/content'
 import { messagesFor, type AuroraLocale } from '../../../lib/i18n'
@@ -15,11 +16,18 @@ export async function getStaticPaths() {
 }
 const { locale, page, pageCount } = Astro.props as { locale: AuroraLocale; page: number; pageCount: number }
 const messages = messagesFor(locale)
-const posts = archivePosts((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, locale)))
+const allPublicPosts = (await getCollection('posts')).filter(isPublicPost)
+const posts = archivePosts(allPublicPosts.filter((post) => isLocale(post, locale)))
 const current = paginate(posts, page, 12)
-const localeLinks = { en: localizedSitePath(`/archives/${page}/`, 'en'), 'zh-CN': localizedSitePath(`/archives/${page}/`, 'zh-CN') }
+const englishPosts = archivePosts(allPublicPosts.filter((post) => isLocale(post, 'en')))
+const englishPageCount = Math.ceil(englishPosts.length / 12)
+const hasEnglishCounterpart = page <= englishPageCount
+const localeLinks = {
+  en: hasEnglishCounterpart ? archivePath(page, 'en') : localizedSitePath('/archives/', 'en'),
+  'zh-CN': archivePath(page, 'zh-CN'),
+}
 ---
-<BaseLayout title={`${messages.archives} ${page} · Aurora`} canonicalPath={archivePath(page, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
+<BaseLayout title={`${messages.archives} ${page} · ${config.site.title}`} canonicalPath={archivePath(page, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={hasEnglishCounterpart ? localeLinks : {}}>
   <section class="taxonomy-page"><p class="eyebrow">{messages.timeline}</p><h1 class="page-heading">{messages.archives} <span>· {page}</span></h1>
     <div class="archive-timeline">{current.items.map((post) => <article class="timeline-year timeline-year--single"><div class="timeline-marker" aria-hidden="true"></div><time datetime={post.data.date.toISOString()}>{post.data.date.toLocaleDateString(post.data.lang)}</time><h2><a href={postPath(post, { locale })}>{post.data.title}</a></h2><p>{post.data.description}</p></article>)}</div>
     <Pagination page={page} pageCount={pageCount} kind="archive" locale={locale} />

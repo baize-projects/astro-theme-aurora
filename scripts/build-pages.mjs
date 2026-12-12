@@ -1,8 +1,9 @@
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(new URL('..', import.meta.url).pathname)
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const staging = resolve(root, '.pages-dist')
 const pnpm = process.env.PNPM_HOME ? resolve(process.env.PNPM_HOME, 'pnpm') : 'pnpm'
 

@@ -8,7 +8,7 @@ export const prerender = true
 export async function getStaticPaths() {
   const locale = 'zh-CN' as const
   const entries = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, locale))
-  assertNoRouteCollisions(entries)
+  assertNoRouteCollisions(entries, locale)
   const paths = new Map<string, typeof entries[number]>()
   for (const post of entries) {
     for (const alias of postAliasesForLocale(post, locale).filter((value) => value.startsWith('/cn/post/') && value.endsWith('.html'))) {

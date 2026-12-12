@@ -1,0 +1,52 @@
+---
+import { render, type CollectionEntry } from 'astro:content'
+import Comments from './Comments.astro'
+import CodeCopyIsland from '../islands/CodeCopyIsland.vue'
+import LightboxIsland from '../islands/LightboxIsland.vue'
+import { config } from '../lib/config'
+import { hasCodeBlocks } from '../lib/content'
+import { normalizeRoutePath, sitePath } from '../lib/routing'
+import { messagesFor, type AuroraLocale } from '../lib/i18n'
+
+interface Props {
+  page: CollectionEntry<'pages'>
+  canonicalPath: string
+  locale: AuroraLocale
+  eyebrow?: string
+  extraClass?: string
+}
+
+const { page, canonicalPath, locale, eyebrow, extraClass } = Astro.props
+const { Content, headings } = await render(page)
+const messages = messagesFor(locale)
+const body = page.body || ''
+const hasCode = hasCodeBlocks(body)
+const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
+const commentId = page.data.commentId || (locale === 'en' ? page.data.legacyUid : `${page.data.legacyUid}:${locale}`)
+const commentPath = normalizeRoutePath(page.data.commentPath || canonicalPath)
+---
+
+<article class:list={['article-shell', extraClass]}>
+  <header class="article-header">
+    {eyebrow && <p class="eyebrow">{eyebrow}</p>}
+    <h1 class="article-title">{page.data.title}</h1>
+  </header>
+  {headings.length > 0 && page.data.toc && (
+    <nav class="toc-card" aria-label={messages.tableOfContents}>
+      <h2>{messages.tableOfContents}</h2>
+      <ul>{headings.map((heading) => <li><a href={`#${heading.slug}`}>{heading.text}</a></li>)}</ul>
+    </nav>
+  )}
+  {hasCode && <CodeCopyIsland client:load messages={messages} />}
+  {hasImages && <LightboxIsland client:load messages={messages} />}
+  <div class="post-html"><Content /></div>
+  <Comments
+    enabled={page.data.comments && config.comments.enabled}
+    provider={config.comments.provider}
+    legacyUid={commentId}
+    canonicalPath={sitePath(canonicalPath)}
+    commentPath={commentPath}
+    title={page.data.title}
+    locale={locale}
+  />
+</article>

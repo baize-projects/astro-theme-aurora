@@ -28,8 +28,8 @@ const beianLink = safeExternalUrl(config.footer.beian.link)
       <p>Copyright © {startYear} - {currentYear} <strong>{demo ? profile?.name : config.site.author}</strong>. {messages.rightsReserved}</p>
       <p>{messages.poweredBy} <a href="https://astro.build/">Astro</a> &amp; {messages.themedBy} <a href={localizedSitePath('/', locale)}>Aurora{config.footer.showVersion ? ` v${packageInfo.version}` : ''}</a>.</p>
       <p class="footer-attribution">{messages.originalVisualSystem} <a href="https://github.com/auroral-ui/hexo-theme-aurora">Auroral-UI</a> under the MIT License.</p>
-      {config.footer.beian.policeNumber && policeLink && <p class="footer-beian">{messages.policeFiling}: <a href={policeLink}>{config.footer.beian.policeNumber}</a></p>}
-      {config.footer.beian.number && beianLink && <p class="footer-beian">{messages.filing}: <a href={beianLink}>{config.footer.beian.number}</a></p>}
+      {config.footer.beian.policeNumber && <p class="footer-beian">{messages.policeFiling}: {policeLink ? <a href={policeLink}>{config.footer.beian.policeNumber}</a> : <span>{config.footer.beian.policeNumber}</span>}</p>}
+      {config.footer.beian.number && <p class="footer-beian">{messages.filing}: {beianLink ? <a href={beianLink}>{config.footer.beian.number}</a> : <span>{config.footer.beian.number}</span>}</p>}
     </div>
     <div class="site-footer__middle">
       <div class="site-footer__links">

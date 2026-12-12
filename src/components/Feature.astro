@@ -3,16 +3,18 @@ import type { CollectionEntry } from 'astro:content'
 import HorizontalArticle from './HorizontalArticle.astro'
 import PostCard from './PostCard.astro'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
+
 interface Props { posts: CollectionEntry<'posts'>[]; locale?: AuroraLocale }
 const { posts, locale = 'en' } = Astro.props
 const messages = messagesFor(locale)
 const [hero, ...secondary] = posts
+const isFeatureGrid = secondary.length > 0
 ---
 
 {hero && <section class="feature" aria-labelledby="feature-title">
   <h2 id="feature-title" class="sr-only">{messages.featuredArticles}</h2>
-  <HorizontalArticle post={hero} locale={locale} />
-  <div class="feature-list">
+  <HorizontalArticle post={hero} feature={isFeatureGrid} locale={locale} />
+  {isFeatureGrid && <div class="feature-list">
     <div class="feature-selection">
       <div class="feature-selection__inner">
         <span class="feature-selection__wordmark">{locale === 'zh-CN' ? messages.editorSelection : <>EDITOR'S<br />SELECTION</>}</span>
@@ -22,5 +24,5 @@ const [hero, ...secondary] = posts
     <div class="feature-list__cards">
       {secondary.map((post) => <PostCard post={post} feature locale={locale} />)}
     </div>
-  </div>
+  </div>}
 </section>}

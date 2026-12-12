@@ -4,9 +4,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro'
 import PostCard from '../../components/PostCard.astro'
 import Pagination from '../../components/Pagination.astro'
 import { config } from '../../lib/config'
-import { isPublicPost } from '../../lib/content'
+import { isLocale, isPublicPost } from '../../lib/content'
 import { paginate, selectHomePosts } from '../../lib/posts'
-import { isLocale } from '../../lib/content'
 import { messagesFor } from '../../lib/i18n'
 import { localizedSitePath } from '../../lib/routing'
 
@@ -22,9 +21,17 @@ export async function getStaticPaths() {
 const { posts, page: pageNumber, pageCount, pageSize } = Astro.props
 const selectionPage = paginate(posts, pageNumber, pageSize)
 const messages = messagesFor('en')
-const localeLinks = { en: localizedSitePath(`/page/${pageNumber}/`, 'en'), 'zh-CN': localizedSitePath(`/page/${pageNumber}/`, 'zh-CN') }
+const chinesePosts = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, 'zh-CN'))
+const chineseSelection = selectHomePosts(chinesePosts, config.theme.feature)
+const chinesePageSize = chineseSelection.mode === 'feature' ? 12 : 13
+const chinesePageCount = Math.ceil(chineseSelection.posts.length / chinesePageSize)
+const hasChineseCounterpart = pageNumber <= chinesePageCount
+const localeLinks = {
+  en: localizedSitePath(`/page/${pageNumber}/`, 'en'),
+  'zh-CN': hasChineseCounterpart ? localizedSitePath(`/page/${pageNumber}/`, 'zh-CN') : localizedSitePath('/', 'zh-CN'),
+}
 ---
-<BaseLayout title={`${messages.article} ${pageNumber} · ${config.site.title}`} canonicalPath={`/page/${pageNumber}/`} lang="en" localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
+<BaseLayout title={`${messages.article} ${pageNumber} · ${config.site.title}`} canonicalPath={`/page/${pageNumber}/`} lang="en" localeLinks={localeLinks} alternateLocaleLinks={hasChineseCounterpart ? localeLinks : {}}>
   <h1 class="page-heading">{messages.latestArticles} <span>· {pageNumber}</span></h1>
   <div class="post-grid">{selectionPage.items.map((post) => <PostCard post={post} locale="en" />)}</div>
   <Pagination page={pageNumber} pageCount={pageCount} locale="en" />

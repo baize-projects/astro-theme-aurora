@@ -1,0 +1,88 @@
+@media (max-width: 1279px) {
+  .post-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .feature-list__cards { gap: 1rem; }
+  .site-header__inner { width: min(calc(100% - 1rem), var(--max-width)); }
+}
+
+@media (max-width: 1023px) {
+  .main-grid { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+  .profile-card, .sidebar-box { margin-bottom: 0; }
+  .profile-card { min-height: 440px; }
+  .profile-card__inner { min-height: 440px; }
+  .feature-list { grid-template-columns: 1fr; }
+  .feature-selection { min-height: 180px; }
+  .feature-selection__inner { justify-content: center; align-items: center; text-align: center; }
+  .horizontal-article { min-height: 360px; }
+  .horizontal-article__content { padding: 2rem; }
+  .desktop-navigation { display: none; }
+  .mobile-menu-island { display: block; }
+  .site-header__inner { width: min(calc(100% - 1rem), var(--max-width)); }
+  .header-controls { margin-left: auto; }
+}
+
+@media (max-width: 767px) {
+  html { font-size: 16px; }
+  .desktop-navigation { display: none; }
+  .site-header__inner { min-height: 4.2rem; padding: .75rem .35rem; }
+  .site-logo img { width: 2.35rem; height: 2.35rem; }
+  .site-logo strong { font-size: 1rem; }
+  .header-controls { margin-left: auto; }
+  .header-language { display: none; }
+  .mobile-menu-island { display: block; }
+  .header-controls .theme-toggle { margin-right: .35rem; }
+  main { width: min(calc(100% - 1rem), var(--max-width)); padding: 1rem .5rem 3.5rem; }
+  .horizontal-article { grid-template-columns: 1fr; min-height: 0; }
+  .horizontal-article__cover { min-height: 240px; }
+  .horizontal-article__content { padding: 1.5rem; }
+  .horizontal-article h1 { font-size: 1.9rem; }
+  .feature-list__cards { grid-template-columns: 1fr; }
+  .post-grid { grid-template-columns: 1fr; gap: 1rem; }
+  .post-card__cover, .post-card--feature .post-card__cover { height: 235px; }
+  .sidebar { grid-template-columns: 1fr; gap: 1rem; }
+  .profile-card, .profile-card__inner { min-height: 430px; }
+  .section-heading { align-items: start; flex-direction: column; gap: .3rem; }
+  .category-tabs { margin-bottom: 1rem; }
+  .article-hero { min-height: 400px; margin-top: .6rem; }
+  .article-hero__content { min-height: 400px; padding: 1.25rem; }
+  .article-title { font-size: 2.25rem; }
+  .article-nav { grid-template-columns: 1fr; }
+  .article-nav a:last-child { align-items: start; text-align: left; }
+  .post-html { padding: 1.25rem; }
+  .post-html h1 { font-size: 1.65rem; }
+  .post-html h2 { font-size: 1.4rem; }
+  .archive-timeline::before { left: .55rem; }
+  .timeline-year, .timeline-year--single { display: block; padding: 0 0 1.5rem 2.1rem; }
+  .timeline-year h2 { margin-top: 0; }
+  .timeline-year ol { margin-top: .5rem; }
+  .timeline-year li { grid-template-columns: 4rem minmax(0, 1fr); gap: .5rem; }
+  .timeline-year li span { grid-column: 2; }
+  .timeline-marker, .timeline-year--single .timeline-marker { top: .25rem; left: 0; }
+  .timeline-year--single { padding: 1rem 1rem 1rem 2.1rem; }
+  .timeline-year--single time, .timeline-year--single h2, .timeline-year--single p { display: block; }
+  .site-footer__inner { grid-template-columns: 1fr; gap: 1rem; text-align: center; }
+  .site-footer__links { align-items: center; }
+  .footer-avatar { display: none; }
+  #bot-container { display: none; }
+  .link-card-grid, .media-gallery { grid-template-columns: 1fr; }
+  body:has(#bot-container) .site-footer__copy { padding-left: 0; }
+}
+
+@media (max-width: 390px) {
+  .site-logo span { display: none; }
+  .site-logo img { width: 2.5rem; height: 2.5rem; }
+  .header-control { min-width: 2rem; }
+  .horizontal-article__cover { min-height: 205px; }
+  .article-title { font-size: 2rem; }
+  .article-stat { padding-left: .35rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+  .Aurora-Dia, .Aurora-Dia--eye, .Aurora-Dia--platform, #Aurora-Dia--tips-wrapper { animation: none; }
+  .link-avatar:hover, .link-card:hover { transform: none; }
+}

@@ -1,23 +1,31 @@
 ---
-import { getCollection, render, type CollectionEntry } from 'astro:content'
+import { getCollection, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
+import PageDetailView from '../../components/PageDetailView.astro'
+import { config } from '../../lib/config'
+import { isLocale, isPublicPost } from '../../lib/content'
+import { findPageCounterpart, isAboutPage, pageSlug } from '../../lib/localized-route'
 import { customPagePath, localizedSitePath } from '../../lib/routing'
-import { isLocale } from '../../lib/content'
+import type { AuroraLocale } from '../../lib/i18n'
 
 export async function getStaticPaths() {
-  const pages = (await getCollection('pages')).filter((page) => isLocale(page, 'en'))
-  return pages.filter((page) => page.id !== 'about').map((page) => ({
-    params: { slug: page.id }, props: { page },
+  const pages = (await getCollection('pages', isPublicPost)).filter((page) => isLocale(page, 'en'))
+  return pages.filter((page) => !isAboutPage(page)).map((page) => ({
+    params: { slug: pageSlug(page) }, props: { page },
   }))
 }
 
 const { page } = Astro.props as { page: CollectionEntry<'pages'> }
-const { Content } = await render(page)
-const localeLinks = { en: customPagePath(page.id), 'zh-CN': localizedSitePath('/', 'zh-CN') }
+const slug = pageSlug(page)
+const canonicalPath = `/page/${slug}/`
+const allPages = await getCollection('pages', isPublicPost)
+const counterpart = findPageCounterpart(allPages, page, 'zh-CN')
+const localeLinks: Record<AuroraLocale, string> = {
+  en: customPagePath(slug, 'en'),
+  'zh-CN': counterpart ? customPagePath(pageSlug(counterpart), 'zh-CN') : localizedSitePath('/', 'zh-CN'),
+}
+const alternateLocaleLinks = counterpart ? localeLinks : {}
 ---
-<BaseLayout title={page.data.title} description={page.data.description} canonicalPath={customPagePath(page.id)} lang="en" localeLinks={localeLinks}>
-  <article class="article-shell">
-    <header class="article-header"><h1 class="article-title">{page.data.title}</h1></header>
-    <div class="post-html"><Content /></div>
-  </article>
+<BaseLayout title={`${page.data.title} · ${config.site.title}`} description={page.data.description} canonicalPath={canonicalPath} lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
+  <PageDetailView page={page} canonicalPath={canonicalPath} locale="en" />
 </BaseLayout>

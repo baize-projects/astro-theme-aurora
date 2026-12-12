@@ -8,10 +8,14 @@ interface HNode {
 const removedTags = new Set(['base', 'embed', 'form', 'iframe', 'input', 'meta', 'object', 'script', 'style', 'textarea'])
 const urlProperties = new Set(['action', 'cite', 'formaction', 'href', 'poster', 'src', 'xlinkHref', 'xlink:href'])
 
-function safeUrl(value: string): boolean {
-  const trimmed = value.trim().toLowerCase()
-  if (!trimmed || trimmed.startsWith('/') || trimmed.startsWith('#')) return true
-  return /^(?:https?:|mailto:|tel:)/.test(trimmed)
+export function safeUrl(value: string): boolean {
+  const cleaned = value.replace(/[\u0000-\u0020\u007f]+/g, '')
+  if (!cleaned) return true
+  if (cleaned.startsWith('/') || cleaned.startsWith('#') || cleaned.startsWith('?')) return true
+  if (/^[a-z][a-z\d+.-]*:/i.test(cleaned)) {
+    return /^(?:https?:|mailto:|tel:)/i.test(cleaned)
+  }
+  return !cleaned.includes(':')
 }
 
 function visit(nodes: HNode[]): HNode[] {

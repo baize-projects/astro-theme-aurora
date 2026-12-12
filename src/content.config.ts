@@ -4,11 +4,12 @@ import { normalizeLegacyData } from './lib/content'
 
 const scalarOrList = z.union([z.string(), z.array(z.string())]).optional()
 const booleanLike = z.union([z.boolean(), z.string(), z.number()]).optional()
+const authorSocialValue = z.union([z.string(), z.record(z.string())])
 const author = z.union([
   z.string(),
   z.object({
     name: z.string().optional(), slug: z.string().optional(), avatar: z.string().optional(),
-    link: z.string().optional(), description: z.string().optional(), socials: z.record(z.string()).optional(),
+    link: z.string().optional(), description: z.string().optional(), socials: z.record(authorSocialValue).optional(),
   }).passthrough(),
 ]).optional()
 

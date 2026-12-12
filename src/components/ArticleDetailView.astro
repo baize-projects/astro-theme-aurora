@@ -1,0 +1,104 @@
+---
+import { render, type CollectionEntry } from 'astro:content'
+import TagList from './TagList.astro'
+import Comments from './Comments.astro'
+import Sidebar from './Sidebar.astro'
+import Icon from './Icon.astro'
+import CodeCopyIsland from '../islands/CodeCopyIsland.vue'
+import LightboxIsland from '../islands/LightboxIsland.vue'
+import { config } from '../lib/config'
+import {
+  countWords,
+  hasCodeBlocks,
+  readingMinutes,
+  resolveAuthorAvatar,
+  resolveAuthorName,
+} from '../lib/content'
+import { excerptFor } from '../lib/posts'
+import { postPath, publicAssetPath, type RouteManifestEntry } from '../lib/routing'
+import { messagesFor, type AuroraLocale } from '../lib/i18n'
+
+interface Props {
+  post: CollectionEntry<'posts'>
+  publicEntries: CollectionEntry<'posts'>[]
+  manifest: RouteManifestEntry
+  previous?: CollectionEntry<'posts'>
+  next?: CollectionEntry<'posts'>
+  locale: AuroraLocale
+  isAlias?: boolean
+}
+
+const {
+  post,
+  publicEntries,
+  manifest,
+  previous,
+  next,
+  locale,
+  isAlias = false,
+} = Astro.props
+
+const { Content, headings } = await render(post)
+const messages = messagesFor(locale)
+const description = post.data.description || excerptFor(post)
+const image = post.data.cover || '/assets/default-cover.jpg'
+const body = post.body || ''
+const hasCode = hasCodeBlocks(body)
+const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
+const authorName = resolveAuthorName(post.data.author, config.site.author)
+const authorAvatar = resolveAuthorAvatar(post.data.author, config.site.avatar, config.site.logo)
+const minutes = readingMinutes(body)
+const words = countWords(body)
+---
+
+<article class="article-shell" data-pagefind-body={!isAlias ? true : undefined}>
+  <header class="article-hero highlighted">
+    <img class="article-cover" src={publicAssetPath(image)} alt="" loading="eager" />
+    <div class="article-hero__veil" aria-hidden="true"></div>
+    <div class="article-hero__content">
+      <div class="article-labels">
+        {post.data.categories[0] && <span class="article-category">{post.data.categories[0]}</span>}
+        <time datetime={post.data.date.toISOString()}>{messages.published} {post.data.date.toLocaleDateString(post.data.lang)}</time>
+        {post.data.updated && <time datetime={post.data.updated.toISOString()}>{messages.updated} {post.data.updated.toLocaleDateString(post.data.lang)}</time>}
+        <TagList tags={post.data.tags} limit={3} locale={locale} />
+      </div>
+      <h1 class="article-title">{post.data.title}</h1>
+      <div class="article-author-row">
+        <img src={publicAssetPath(authorAvatar)} alt="" />
+        <strong>{messages.author}: {authorName}</strong>
+        <span>{post.data.date.toLocaleDateString(post.data.lang, { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+        <span class="article-stat"><Icon name="clock" /> {minutes} {messages.minutes}</span>
+        <span class="article-stat"><Icon name="article" /> {words} {messages.words}</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="main-grid article-main-grid">
+    <div class="article-column">
+      {description && <p class="article-summary">{description}</p>}
+      {headings.length > 0 && post.data.toc && (
+        <nav class="toc-card" aria-label={messages.tableOfContents}>
+          <h2>{messages.tableOfContents}</h2>
+          <ul>{headings.map((heading) => <li><a href={`#${heading.slug}`}>{heading.text}</a></li>)}</ul>
+        </nav>
+      )}
+      {hasCode && <CodeCopyIsland client:load messages={messages} />}
+      {hasImages && <LightboxIsland client:load messages={messages} />}
+      <div class="post-html"><Content /></div>
+      <nav class="article-nav" aria-label={messages.article}>
+        {previous ? <a href={postPath(previous, { locale })}><small>{messages.previousArticle}</small><span>← {previous.data.title}</span></a> : <span />}
+        {next ? <a href={postPath(next, { locale })}><small>{messages.nextArticle}</small><span>{next.data.title} →</span></a> : <span />}
+      </nav>
+      <Comments
+        enabled={post.data.comments && config.comments.enabled}
+        provider={config.comments.provider}
+        legacyUid={manifest.commentId}
+        canonicalPath={manifest.canonicalUrlPath}
+        commentPath={manifest.commentPath}
+        title={post.data.title}
+        locale={locale}
+      />
+    </div>
+    <Sidebar posts={publicEntries} locale={locale} />
+  </div>
+</article>

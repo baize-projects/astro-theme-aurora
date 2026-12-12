@@ -2,12 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { AuroraLocale } from '../lib/i18n'
 
-interface Props { locale?: string; tip?: string }
-const props = withDefaults(defineProps<Props>(), { locale: 'en', tip: '' })
+interface Props { locale?: string; tip?: string; tips?: readonly string[] }
+const props = withDefaults(defineProps<Props>(), { locale: 'en', tip: '', tips: () => [] })
 const locale = computed<AuroraLocale>(() => props.locale === 'zh-CN' ? 'zh-CN' : 'en')
 const visible = ref(false)
 const active = ref(false)
 const message = ref('')
+let tipCursor = 0
 let revealTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -28,7 +29,20 @@ const messages: Record<AuroraLocale, { welcome: string; body: string[]; search: 
   },
 }
 
-function choose(values: string[]): string { return values[Math.floor(Math.random() * values.length)] || '' }
+const configuredTips = computed(() => props.tips.length > 0 ? [...props.tips] : (props.tip ? [props.tip] : []))
+
+function choose(values: readonly string[]): string {
+  return values[Math.floor(Math.random() * values.length)] || ''
+}
+
+function nextTip(): string {
+  if (configuredTips.value.length > 0) {
+    tipCursor = (tipCursor + 1) % configuredTips.value.length
+    return configuredTips.value[tipCursor]
+  }
+  return choose(messages[locale.value].body)
+}
+
 function show(text: string, duration = 5000) {
   message.value = text.replace(/<[^>]*>/g, '')
   visible.value = true
@@ -58,10 +72,13 @@ function onMouseOver(event: MouseEvent) {
 }
 function toggle() {
   active.value = !active.value
-  show(active.value ? choose(messages[locale.value].body) : messages[locale.value].welcome)
+  show(active.value ? nextTip() : (configuredTips.value[0] || messages[locale.value].welcome))
 }
 onMounted(() => {
-  revealTimer = setTimeout(() => { message.value = props.tip || messages[locale.value].welcome; visible.value = true }, 900)
+  revealTimer = setTimeout(() => {
+    message.value = (configuredTips.value[0] || messages[locale.value].welcome).replace(/<[^>]*>/g, '')
+    visible.value = true
+  }, 900)
   document.addEventListener('click', onDelegatedEvent)
   document.addEventListener('mouseover', onMouseOver)
 })

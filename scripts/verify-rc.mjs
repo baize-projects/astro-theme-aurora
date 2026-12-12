@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { legacyUid } from '../src/lib/legacy-identity.ts'
-import { normalizeLegacyData, slugify } from '../src/lib/content.ts'
+import { categorySlug, countWords, normalizeLegacyData, slugify } from '../src/lib/content.ts'
 import { commentIdentity, commentIdentityAliases, normalizeCommentPath } from '../src/lib/comments.ts'
 import { legacyGitalkIdentity, legacyGitalkIdentityAliases } from '../src/lib/migration/gitalk.ts'
-import { assertNoRouteCollisions } from '../src/lib/routing.ts'
-import { paginate } from '../src/lib/posts.ts'
+import { assertNoRouteCollisions, postSlug } from '../src/lib/routing.ts'
+import { paginate, selectHomePosts } from '../src/lib/posts.ts'
+import { normalizeLocale } from '../src/lib/i18n.ts'
+import { rehypeSecurity } from '../src/lib/rehype-security.ts'
+import { rehypeBasePath } from '../src/lib/rehype-base-path.ts'
+import { remarkAurora } from '../src/lib/remark-aurora.ts'
 
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/legacy-title-hash.json', import.meta.url), 'utf8'))
 for (const item of fixture) {
@@ -42,5 +46,66 @@ assert.throws(() => assertNoRouteCollisions([routePost('one', { permalink: '/sha
 assert.throws(() => assertNoRouteCollisions([routePost('one', { legacyPermalinks: ['/post/two/'] }), routePost('two')]), /Route collision/)
 assert.throws(() => assertNoRouteCollisions([routePost('one', { permalink: '/tags/one/' })]), /reserved site route/)
 assert.throws(() => assertNoRouteCollisions([routePost('one', { permalink: '/categories/one/' })]), /reserved site route/)
+assert.throws(() => assertNoRouteCollisions([routePost('one', { permalink: '/' })]), /reserved site route/)
+assert.throws(() => assertNoRouteCollisions([routePost('cn-one', { lang: 'zh-CN', permalink: '/cn/about/' })], 'zh-CN'), /reserved site route/)
+
+assert.equal(slugify('CI/CD'), 'ci-cd')
+assert.equal(categorySlug('engineering/frontend'), 'engineering/frontend')
+assert.equal(normalizeLocale('zh'), 'zh-CN')
+assert.equal(normalizeLocale('zh_CN'), 'zh-CN')
+assert.equal(countWords(''), 0)
+assert.equal(countWords('中文段落测试 Aurora 3'), 8)
+assert.equal(postSlug(routePost('release-3.0.1', { slug: undefined })), 'release-3.0.1')
+
+const pinnedSelection = selectHomePosts([
+  { id: 'newer', data: { title: 'Newer', date: new Date('2026-09-20'), published: true, hidden: false, draft: false, demo: false, feature: false, pinned: false } },
+  { id: 'older-pinned', data: { title: 'Pinned', date: new Date('2026-09-01'), published: true, hidden: false, draft: false, demo: false, feature: false, pinned: true } },
+], false)
+assert.equal(pinnedSelection.posts[0].id, 'older-pinned')
+
+const securityTree = {
+  type: 'root',
+  children: [
+    { type: 'element', tagName: 'a', properties: { href: './sibling-post' }, children: [] },
+    { type: 'element', tagName: 'img', properties: { src: 'images/diagram.png', alt: 'diagram' }, children: [] },
+    { type: 'element', tagName: 'a', properties: { href: 'java\tscript:alert(1)' }, children: [] },
+  ],
+}
+rehypeSecurity()(securityTree)
+assert.equal(securityTree.children[0].properties.href, './sibling-post')
+assert.equal(securityTree.children[1].properties.src, 'images/diagram.png')
+assert.equal(securityTree.children[2].properties.href, undefined)
+
+const markdownTree = {
+  type: 'root',
+  children: [
+    { type: 'image', url: '//cdn.example.com/banner.png' },
+    { type: 'link', url: '/blogging-guide/' },
+    {
+      type: 'paragraph',
+      children: [
+        { type: 'text', value: ':::tip\nKeep ' },
+        { type: 'strong', children: [{ type: 'text', value: 'inline' }] },
+        { type: 'text', value: ' nodes\n:::' },
+      ],
+    },
+  ],
+}
+remarkAurora({ base: '/blog/' })(markdownTree)
+assert.equal(markdownTree.children[0].url, '//cdn.example.com/banner.png')
+assert.equal(markdownTree.children[1].url, '/blog/blogging-guide/')
+assert.equal(markdownTree.children[2].type, 'blockquote')
+assert.equal(markdownTree.children[2].children[0].children.some((node) => node.type === 'strong'), true)
+
+const hastTree = {
+  type: 'root',
+  children: [
+    { type: 'element', tagName: 'img', properties: { src: '//cdn.example.com/banner.png' } },
+    { type: 'element', tagName: 'a', properties: { href: '/blogging-guide/' } },
+  ],
+}
+rehypeBasePath({ base: '/blog/' })(hastTree)
+assert.equal(hastTree.children[0].properties.src, '//cdn.example.com/banner.png')
+assert.equal(hastTree.children[1].properties.href, '/blog/blogging-guide/')
 
 console.log(`Verified ${fixture.length} legacy title-hash cases and provider identity modes`)

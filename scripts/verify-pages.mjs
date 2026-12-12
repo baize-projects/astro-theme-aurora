@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(new URL('../.pages-dist/', import.meta.url).pathname)
+const root = resolve(fileURLToPath(new URL('../.pages-dist/', import.meta.url)))
 const docsBase = '/astro-theme-aurora/'
 const demoBase = '/astro-theme-aurora/demo/'
 const read = (relative) => readFileSync(resolve(root, relative), 'utf8')

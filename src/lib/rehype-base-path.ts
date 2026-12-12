@@ -5,12 +5,19 @@ interface HElement {
   properties?: Record<string, unknown>
   children?: HElement[]
 }
+
 interface RehypeOptions { base?: string }
+
+function needsBasePrefix(path: string, base: string): boolean {
+  if (!base) return false
+  if (!path.startsWith('/') || path.startsWith('//')) return false
+  return path !== base && !path.startsWith(`${base}/`)
+}
 
 function prefixRawAssetUrls(value: string, base: string): string {
   if (!base) return value
   return value.replace(/(\b(?:href|src)\s*=\s*["'])(\/[^"']*)/gi, (match, prefix: string, path: string) => {
-    if (path.startsWith('//') || path === base || path.startsWith(`${base}/`)) return match
+    if (!needsBasePrefix(path, base)) return match
     return `${prefix}${base}${path}`
   })
 }
@@ -21,7 +28,7 @@ function visit(nodes: HElement[], base: string): void {
     if (node.type === 'element' && node.properties) {
       for (const key of ['href', 'src']) {
         const value = node.properties[key]
-        if (typeof value === 'string' && value.startsWith('/') && !value.startsWith(base)) node.properties[key] = `${base}${value}`
+        if (typeof value === 'string' && needsBasePrefix(value, base)) node.properties[key] = `${base}${value}`
       }
     }
     if (node.children) visit(node.children, base)
