@@ -7,7 +7,7 @@ import DiaIsland from '../islands/DiaIsland.vue'
 import CopyProtectionIsland from '../islands/CopyProtectionIsland.vue'
 import AnalyticsIsland from '../islands/AnalyticsIsland.vue'
 import { activeLocales, config } from '../lib/config'
-import { assetPath, localizedSitePath, normalizeRoutePath, publicAssetPath, sitePath, withoutBase } from '../lib/routing'
+import { assetPath, localizedSitePath, logicalAssetPath, normalizeRoutePath, publicAssetPath, sitePath, withoutBase } from '../lib/routing'
 import { defaultLocale, messagesFor, normalizeLocale, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -51,7 +51,7 @@ const diaLocale = config.dia.locale === 'auto'
   : config.dia.locale
 const gradientStyle = `--gradient-color-1:${config.theme.gradient[0]};--gradient-color-2:${config.theme.gradient[1]};--gradient-color-3:${config.theme.gradient[2]}`
 const pageKeywords = keywords?.length ? keywords : config.seo.keywords
-const faviconHref = publicAssetPath(config.site.logo || '/favicon.svg')
+const faviconHref = config.site.logo ? publicAssetPath(config.site.logo) : logicalAssetPath('/favicon.svg')
 const ogLocaleMap: Record<AuroraLocale, string> = { en: 'en_US', 'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW' }
 const copyAuthorLabel = locale === 'zh-TW' ? config.copyProtection.author.tw : locale === 'zh-CN' ? config.copyProtection.author.cn : config.copyProtection.author.en
 const copyLinkLabel = locale === 'zh-TW' ? config.copyProtection.link.tw : locale === 'zh-CN' ? config.copyProtection.link.cn : config.copyProtection.link.en
@@ -94,9 +94,9 @@ const hasAnalytics = config.busuanzi.enabled
     {(description || config.site.description) && <meta name="description" content={description || config.site.description} />}
     {pageKeywords.length > 0 && <meta name="keywords" content={pageKeywords.join(', ')} />}
     <link rel="canonical" href={canonical} />
-    <link rel="alternate" type="application/rss+xml" title={config.site.title} href={assetPath('/rss.xml')} />
-    {enabledLocales.includes('zh-CN') && <link rel="alternate" type="application/rss+xml" title={`${config.site.title} · 简体中文`} href={assetPath('/cn/rss.xml')} />}
-    {enabledLocales.includes('zh-TW') && <link rel="alternate" type="application/rss+xml" title={`${config.site.title} · 繁體中文`} href={assetPath('/tw/rss.xml')} />}
+    <link rel="alternate" type="application/rss+xml" title={config.site.title} href={logicalAssetPath('/rss.xml')} />
+    {enabledLocales.includes('zh-CN') && <link rel="alternate" type="application/rss+xml" title={`${config.site.title} · 简体中文`} href={logicalAssetPath('/cn/rss.xml')} />}
+    {enabledLocales.includes('zh-TW') && <link rel="alternate" type="application/rss+xml" title={`${config.site.title} · 繁體中文`} href={logicalAssetPath('/tw/rss.xml')} />}
     {Object.entries(alternates).map(([alternateLocale, href]) => href && <link rel="alternate" hreflang={alternateLocale} href={new URL(href, Astro.site)} />)}
     {alternates.en && <link rel="alternate" hreflang="x-default" href={new URL(alternates.en, Astro.site)} />}
     <meta property="og:title" content={title} />
@@ -117,7 +117,7 @@ const hasAnalytics = config.busuanzi.enabled
     {type === 'article' && updated && <meta property="article:modified_time" content={updated.toISOString()} />}
     {type === 'article' && tags?.map((tag) => <meta property="article:tag" content={tag} />)}
     <link rel="icon" href={faviconHref} />
-    {hasMath && <link rel="stylesheet" href={assetPath('/_astro/katex/katex.min.css')} />}
+    {hasMath && <link rel="stylesheet" href={logicalAssetPath('/_astro/katex/katex.min.css')} />}
     {config.injects.headCss.map((cssPath) => <link rel="stylesheet" href={assetPath(cssPath)} />)}
     <script type="application/ld+json" set:html={safeJsonLd} />
     <slot name="head" />
@@ -141,7 +141,7 @@ const hasAnalytics = config.busuanzi.enabled
         localeMode={config.dia.locale}
         mascot={config.dia.mascot}
         avatar={config.dia.avatar ? publicAssetPath(config.dia.avatar) : ''}
-        defaultPreview={publicAssetPath('/assets/deepseek-chan.png')}
+        defaultPreview={logicalAssetPath('/assets/deepseek-chan.png')}
         live2dUrl={config.dia.live2d_url ? (config.dia.live2d_url.startsWith('/') ? publicAssetPath(config.dia.live2d_url) : config.dia.live2d_url) : ''}
         tip={config.dia.tips[0]}
         tips={config.dia.tips}

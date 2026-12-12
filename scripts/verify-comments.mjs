@@ -61,6 +61,41 @@ assert.ok(normalized[0].createdAt)
 assert.equal(normalizeRecentComments([{ nick: 'Script', commentText: '<script>alert(1)</script>visible', url: '/safe/' }], '/', 'https://blog.example')[0].content, 'visible')
 assert.equal(normalizeRecentComments([{ nick: 'Creds', commentText: 'avatar', url: '/safe/', avatar: 'https://user:pass@cdn.example/avatar.png' }], '/', 'https://blog.example')[0].avatar, undefined)
 
+// P0-03: CN mode strips cross-origin avatars while retaining same-origin and site-relative avatars
+const cnAvatarRows = normalizeRecentComments([
+  { id: 'ext', nick: 'ExtUser', commentText: 'external avatar', path: '/post/a/', avatar: 'https://example.org/a.png' },
+  { id: 'same', nick: 'SameUser', commentText: 'same-origin avatar', path: '/post/a/', avatar: 'https://blog.example/avatars/u1.png' },
+  { id: 'rel', nick: 'RelUser', commentText: 'relative avatar', path: '/post/a/', avatar: '/assets/u2.png' },
+], '/', 'https://blog.example', 'cn')
+assert.equal(cnAvatarRows.length, 3)
+assert.equal(cnAvatarRows[0].avatar, undefined, 'cross-origin avatar must be stripped in CN mode')
+assert.equal(cnAvatarRows[1].avatar, 'https://blog.example/avatars/u1.png')
+assert.equal(cnAvatarRows[2].avatar, '/assets/u2.png')
+
+// P1-02: Overlapping bases (/post/, /cn/, /page/) and manifest routeMap resolution in recent comments
+assert.equal(
+  normalizeRecentComments([{ path: '/post/a/', comment: 'hi' }], '/post/', 'https://blog.example')[0].href,
+  '/post/post/a/',
+)
+assert.equal(
+  normalizeRecentComments([{ path: '/cn/post/a/', comment: 'hi' }], '/cn/', 'https://blog.example')[0].href,
+  '/cn/cn/post/a/',
+)
+assert.equal(
+  normalizeRecentComments([{ path: '/page/faq/', comment: 'hi' }], '/page/', 'https://blog.example')[0].href,
+  '/page/page/faq/',
+)
+assert.equal(
+  normalizeRecentComments(
+    [{ path: '/old/moved-post.htm', comment: 'historical' }],
+    '/post/',
+    'https://blog.example',
+    'cn',
+    { '/old/moved-post.htm': '/post/post/new-location/' },
+  )[0].href,
+  '/post/post/new-location/',
+)
+
 const island = readFileSync('src/islands/CommentIsland.vue', 'utf8')
 const adapters = readFileSync('src/lib/comment-adapters.ts', 'utf8')
 assert.doesNotMatch(`${island}\n${adapters}`, /clientSecret|CLIENT_SECRET/i)

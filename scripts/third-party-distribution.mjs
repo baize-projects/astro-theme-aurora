@@ -723,6 +723,39 @@ export const distributionInventory = Object.freeze([
     ]
   },
   {
+    "name": "pagefind",
+    "version": "1.5.2",
+    "license": "MIT",
+    "origin": "generated local Pagefind search runtime, UI bundles, and WASM search engine in /pagefind/",
+    "evidence": "Aurora-pinned pagefind CLI package and version marker in dist/pagefind/pagefind.js and wasm.*.pagefind",
+    "licenseSources": [
+      "node_modules/pagefind/LICENSE/LICENSE",
+      "node_modules/pagefind/LICENSE/LICENSE-vscode-ripgrep"
+    ]
+  },
+  {
+    "name": "mark.js",
+    "version": "8.11.1",
+    "license": "MIT",
+    "origin": "embedded in Pagefind 1.5.2 pagefind-highlight.js runtime",
+    "evidence": "bundled license banner in dist/pagefind/pagefind-highlight.js",
+    "licenseProvenance": "official mark.js@8.11.1 MIT license matching bundled copyright banner",
+    "licenseSources": [
+      "scripts/third-party-licenses/mark.js-8.11.1/LICENSE"
+    ]
+  },
+  {
+    "name": "svelte",
+    "version": null,
+    "license": "MIT",
+    "origin": "compiler-emitted Svelte 4 runtime helpers in Pagefind 1.5.2 pagefind-ui.js",
+    "evidence": "window.__svelte major marker 4 in dist/pagefind/pagefind-ui.js; exact patch version not stated in artifact",
+    "licenseProvenance": "official svelte@4.2.19 MIT license text; license-source release does not assert exact embedded patch version",
+    "licenseSources": [
+      "scripts/third-party-licenses/svelte--license-from-4.2.19/LICENSE"
+    ]
+  },
+  {
     "name": "prismjs",
     "version": "1.28.0",
     "license": "MIT",

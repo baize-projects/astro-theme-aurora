@@ -12,4 +12,4 @@ Aurora 是**静态 Astro 站点**。执行 `pnpm install --frozen-lockfile` 后�
 
 ## CDN 模式
 
-在国内网络部署时，可在 `_config.yml` 设置 `site_meta.cdn: cn` 并完整发布构建后的 `dist/`；这只保证 Aurora 管理的静态运行时资源由本站提供，不保证评论后端、giscus 或用户图片可达。
+在国内网络部署时，可在 `_config.yml` 设置 `site_meta.cdn: cn` 并完整发布构建后的 `dist/`；这会由本站自托管 Aurora 管理的静态运行时资源，强制 Markdown 自动加载媒体、评论头像与自托管 Twikoo/Waline 接口同源，并禁用第三方评论后端与外部嵌入 iframe。

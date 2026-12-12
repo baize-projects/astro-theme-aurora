@@ -3,12 +3,16 @@ import { onBeforeUnmount, onMounted } from 'vue'
 
 interface Props {
   loadLabel: string
+  cdnMode?: 'en' | 'cn'
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  cdnMode: 'en',
+})
 const cleanups: (() => void)[] = []
 
 function activateEmbed(card: HTMLElement) {
+  if (props.cdnMode === 'cn') return
   if (card.classList.contains('is-loaded')) return
   const src = card.dataset.embedSrc
   const title = card.dataset.embedTitle || 'Embedded media'
@@ -30,6 +34,7 @@ function activateEmbed(card: HTMLElement) {
 }
 
 onMounted(() => {
+  if (props.cdnMode === 'cn') return
   const cards = [...document.querySelectorAll<HTMLElement>('.aurora-embed[data-embed-src]')]
   for (const card of cards) {
     const stage = card.querySelector<HTMLElement>('.aurora-embed__stage')

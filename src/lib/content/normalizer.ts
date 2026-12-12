@@ -1,5 +1,6 @@
 import { legacyUid } from '../legacy-identity.ts'
 import { defaultLocale, normalizeLocale } from '../i18n.ts'
+import { assertValidPermalinkPath } from '../permalink-utils.ts'
 import { KNOWN_FIELDS, type AuthorData, type NormalizedPostData, type PageNavbarItem } from './types.ts'
 import { asBoolean, asStringList, slugify } from './primitives.ts'
 
@@ -66,12 +67,14 @@ export function normalizeLegacyData(
   const explicitUid = firstString(raw.legacyUid) ?? firstString(raw.uid)
   const uid = explicitUid || legacyUid(title, kind)
   const permalink = firstString(raw.permalink)
+  if (permalink) assertValidPermalinkPath(permalink, title || kind)
   const rawMode = firstString(raw.permalinkMode)
   const permalinkMode: NormalizedPostData['permalinkMode'] = permalink || rawMode === 'explicit'
     ? 'explicit' : rawMode === 'uid' ? 'uid' : 'slug'
   const aliases = [
     ...asStringList(raw.legacyPermalink), ...asStringList(raw.legacyPermalinks), ...asStringList(raw.aliases),
   ]
+  for (const alias of aliases) assertValidPermalinkPath(alias, title || kind)
   const extras = Object.fromEntries(Object.entries(raw).filter(([key]) => !KNOWN_FIELDS.has(key)))
   return {
     title,

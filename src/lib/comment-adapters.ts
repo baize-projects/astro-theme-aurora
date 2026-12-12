@@ -12,3 +12,8 @@ export {
   twikooUsesCloudBase,
 } from './comment-adapters/registry.ts'
 export { loadProviderClient } from './comment-adapters/client-loader.ts'
+export {
+  isAllowedCnResourceUrl,
+  isCommentProviderPermitted,
+  resolvePermittedCommentEndpoint,
+} from './cn-policy.ts'

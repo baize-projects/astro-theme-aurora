@@ -25,7 +25,7 @@ import {
 import { excerptFor } from '../lib/posts'
 import { recommendRelatedPosts } from '../lib/related-posts'
 import { collectSeriesPosts } from '../lib/series'
-import { currentBaseUrl, postPath, publicAssetPath, sitePath, type RouteManifestEntry } from '../lib/routing'
+import { currentBaseUrl, logicalAssetPath, postPath, publicAssetPath, sitePath, type RouteManifestEntry } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -51,7 +51,7 @@ const {
 const { Content, headings } = await render(post)
 const messages = messagesFor(locale)
 const description = post.data.description || excerptFor(post)
-const image = post.data.cover || '/assets/default-cover.jpg'
+const coverSrc = post.data.cover ? publicAssetPath(post.data.cover) : logicalAssetPath('/assets/default-cover.jpg')
 const body = post.body || ''
 const hasCode = hasCodeBlocks(body)
 const hasMermaid = hasMermaidBlocks(body)
@@ -102,7 +102,7 @@ const showViewsBadge = valineVisitor || walineVisitor || twikooVisitor || busuan
 
 <article class="article-shell" data-pagefind-body={!isAlias ? true : undefined}>
   <header class="article-hero highlighted">
-    <img class="article-cover" src={publicAssetPath(image)} alt="" loading="eager" />
+    <img class="article-cover" src={coverSrc} alt="" loading="eager" />
     <div class="article-hero__veil" aria-hidden="true"></div>
     <div class="article-hero__content">
       <div class="article-labels">
@@ -170,7 +170,7 @@ const showViewsBadge = valineVisitor || walineVisitor || twikooVisitor || busuan
       <div class="post-html"><Content /></div>
       {hasProseEnhancements && <CodeCopyIsland client:load messages={messages} collapseLines={config.article.code.collapseLines} />}
       {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
-      {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
+      {hasEmbeds && config.siteMeta.cdn !== 'cn' && <RichEmbedIsland client:idle cdnMode={config.siteMeta.cdn} loadLabel={messages.loadEmbed} />}
       {(hasImages || hasMermaid) && <LightboxIsland client:load messages={messages} />}
       {showShareBar && (
         <ArticleShareBarIsland

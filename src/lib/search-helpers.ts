@@ -58,6 +58,105 @@ export function stepSearchSelection(currentIndex: number, total: number, delta: 
   return (currentIndex + delta + total) % total
 }
 
+export interface SearchReactiveState<T> {
+  query: { value: string }
+  results: { value: T[] }
+  selectedIndex: { value: number }
+  loading: { value: boolean }
+  error: { value: string }
+}
+
+export interface SearchControllerOptions<T> {
+  state: SearchReactiveState<T>
+  runQuery: (term: string) => Promise<T[]>
+  getUnavailableMessage: () => string
+  onNavigate?: (target: T, term: string) => void
+}
+
+export interface SearchKeyEventLike {
+  key: string
+  isComposing?: boolean
+  preventDefault: () => void
+}
+
+export function createSearchController<T>(options: SearchControllerOptions<T>) {
+  const { state, runQuery, getUnavailableMessage, onNavigate } = options
+  let searchId = 0
+  let resolvedTerm = ''
+
+  async function search(): Promise<void> {
+    const value = state.query.value.trim()
+    const currentSearchId = ++searchId
+    resolvedTerm = ''
+    if (!value) {
+      state.results.value = []
+      state.selectedIndex.value = -1
+      state.error.value = ''
+      state.loading.value = false
+      return
+    }
+    state.loading.value = true
+    state.results.value = []
+    state.selectedIndex.value = -1
+    state.error.value = ''
+    try {
+      const nextResults = await runQuery(value)
+      if (currentSearchId !== searchId) return
+      resolvedTerm = value
+      state.results.value = nextResults
+      state.selectedIndex.value = nextResults.length > 0 ? 0 : -1
+    } catch {
+      if (currentSearchId !== searchId) return
+      resolvedTerm = ''
+      state.error.value = getUnavailableMessage()
+      state.results.value = []
+      state.selectedIndex.value = -1
+    } finally {
+      if (currentSearchId === searchId) state.loading.value = false
+    }
+  }
+
+  function clear(): void {
+    searchId += 1
+    resolvedTerm = ''
+    state.query.value = ''
+    state.results.value = []
+    state.selectedIndex.value = -1
+    state.error.value = ''
+    state.loading.value = false
+  }
+
+  function handleKeydown(event: SearchKeyEventLike): boolean {
+    if (
+      event.isComposing
+      || state.loading.value
+      || state.results.value.length === 0
+      || state.query.value.trim() !== resolvedTerm
+    ) {
+      return false
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      state.selectedIndex.value = stepSearchSelection(state.selectedIndex.value, state.results.value.length, 1)
+      return true
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      state.selectedIndex.value = stepSearchSelection(state.selectedIndex.value, state.results.value.length, -1)
+      return true
+    }
+    if (event.key === 'Enter' && state.selectedIndex.value >= 0 && state.results.value[state.selectedIndex.value]) {
+      event.preventDefault()
+      const target = state.results.value[state.selectedIndex.value]
+      onNavigate?.(target, resolvedTerm)
+      return true
+    }
+    return false
+  }
+
+  return { search, clear, handleKeydown }
+}
+
 export function trapDialogTabFocus(event: KeyboardEvent, dialog: HTMLDialogElement | undefined): void {
   if (event.key !== 'Tab' || !dialog) return
   const focusables = [...dialog.querySelectorAll<HTMLElement>(

@@ -15,8 +15,19 @@ function markdownFiles(directory) {
   })
 }
 
-const englishPages = markdownFiles(english).map((path) => relative(english, path)).sort()
-const chinesePages = new Set(markdownFiles(chinese).map((path) => relative(chinese, path)))
+function normalizeDocPagePath(relativePath) {
+  return relativePath.replaceAll('\\', '/')
+}
+
+function relativePage(rootDirectory, filePath) {
+  return normalizeDocPagePath(relative(rootDirectory, filePath))
+}
+
+assert.equal(normalizeDocPagePath('guide\\getting-started.md'), 'guide/getting-started.md')
+assert.equal(normalizeDocPagePath('reference\\seo-feeds.md'), 'reference/seo-feeds.md')
+
+const englishPages = markdownFiles(english).map((path) => relativePage(english, path)).sort()
+const chinesePages = new Set(markdownFiles(chinese).map((path) => relativePage(chinese, path)))
 for (const page of englishPages) {
   if (intentionalEnglishOnly.has(page)) continue
   assert.ok(chinesePages.has(page), `Missing Chinese Docs counterpart: ${page}`)

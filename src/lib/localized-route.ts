@@ -15,8 +15,12 @@ import { ogCardPathForPost } from './og-card.ts'
 import { excerptFor, previousNext, selectHomePosts } from './posts.ts'
 import {
   assertNoRouteCollisions,
+  entryRelativeSlug,
+  isHtmlAliasFileRoute,
   localePath,
+  logicalAssetPath,
   normalizeRoutePath,
+  normalizeSlugPath,
   postAliasesForLocale,
   publicAssetPath,
   resolvePostPath,
@@ -31,9 +35,7 @@ export type Post = CollectionEntry<'posts'>
 export type Page = CollectionEntry<'pages'>
 
 export function pageSlug(page: Page): string {
-  const normalized = page.id.replace(/\\/g, '/').replace(/\.md$/i, '')
-  const base = normalized.split('/').filter(Boolean).pop() || normalized
-  return page.data.slug || base
+  return normalizeSlugPath(page.data.slug || entryRelativeSlug(page.id))
 }
 
 export function isAboutPage(page: Page): boolean {
@@ -75,7 +77,7 @@ export function collectLocalizedStaticPaths(allPosts: Post[], allPages: Page[], 
   for (const page of pages.filter((entry) => !isAboutPage(entry) && !isLinksPage(entry))) paths.add(`page/${pageSlug(page)}`)
   for (const post of posts) {
     const candidates = [resolvePostPath(post, { locale }), ...postAliasesForLocale(post, locale)]
-    for (const candidate of candidates.filter((path) => !path.endsWith('.html'))) {
+    for (const candidate of candidates.filter((path) => !isHtmlAliasFileRoute(path))) {
       const stripped = stripLocalePath(candidate).replace(/^\//, '').replace(/\/$/, '')
       if (stripped) paths.add(stripped)
     }
@@ -150,7 +152,7 @@ export function resolveLocalizedRoute(
   for (const entry of posts) {
     const canonical = normalizeRoutePath(resolvePostPath(entry, { locale }))
     for (const candidate of [canonical, ...postAliasesForLocale(entry, locale)]) {
-      if (!candidate.endsWith('.html')) {
+      if (!isHtmlAliasFileRoute(candidate)) {
         routeMap.set(stripLocalePath(candidate), {
           post: entry,
           isAlias: normalizeRoutePath(candidate) !== canonical,
@@ -165,7 +167,9 @@ export function resolveLocalizedRoute(
   const manifest = post ? routeManifestEntryForLocale(post, locale) : undefined
   const description = post ? post.data.description || excerptFor(post) : undefined
   const authorName = post ? resolveAuthorName(post.data.author, config.site.author) : undefined
-  const postImage = post ? (post.data.cover || (config.seo.autoOgImage ? ogCardPathForPost(post, locale) : undefined)) : undefined
+  const postImage = post
+    ? (post.data.cover ? publicAssetPath(post.data.cover) : (config.seo.autoOgImage ? logicalAssetPath(ogCardPathForPost(post, locale)) : undefined))
+    : undefined
   const jsonLd = post && manifest ? {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',

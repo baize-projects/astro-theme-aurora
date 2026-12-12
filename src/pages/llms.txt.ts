@@ -2,7 +2,7 @@ import { getCollection } from 'astro:content'
 import { activeLocales, config } from '../lib/config'
 import { excerptFromBody, isFeedPost, isLocale } from '../lib/content'
 import { archivePosts } from '../lib/posts'
-import { assetPath, localizedSitePath, routeManifestEntryForLocale, sitePath } from '../lib/routing'
+import { localizedSitePath, logicalAssetPath, routeManifestEntryForLocale, sitePath } from '../lib/routing'
 
 export const prerender = true
 
@@ -23,12 +23,12 @@ export async function GET({ site }: { site?: URL }) {
     `> ${config.site.description || config.site.subtitle || 'Static-first multilingual blog powered by Aurora 3.'}`,
     '',
     '## Navigation',
-    `- [Home](${toAbs(localizedSitePath('/', 'en'))})`,
-    `- [Archives](${toAbs(localizedSitePath('/archives/', 'en'))})`,
-    `- [Tags](${toAbs(localizedSitePath('/tags/', 'en'))})`,
-    `- [Categories](${toAbs(localizedSitePath('/categories/', 'en'))})`,
-    `- [About](${toAbs(localizedSitePath('/about/', 'en'))})`,
-    `- [Full Markdown Corpus](${new URL(assetPath('/llms-full.txt'), origin).toString()})`,
+    `- [Home](${new URL(localizedSitePath('/', 'en'), origin).toString()})`,
+    `- [Archives](${new URL(localizedSitePath('/archives/', 'en'), origin).toString()})`,
+    `- [Tags](${new URL(localizedSitePath('/tags/', 'en'), origin).toString()})`,
+    `- [Categories](${new URL(localizedSitePath('/categories/', 'en'), origin).toString()})`,
+    `- [About](${new URL(localizedSitePath('/about/', 'en'), origin).toString()})`,
+    `- [Full Markdown Corpus](${new URL(logicalAssetPath('/llms-full.txt'), origin).toString()})`,
   ]
 
   for (const locale of activeLocales()) {

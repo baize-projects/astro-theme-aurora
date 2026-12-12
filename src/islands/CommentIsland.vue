@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { commentIdentity, commentIdentityAliases, type CommentProvider } from '../lib/comments'
-import { loadProviderClient, type CdnMode } from '../lib/comment-adapters'
+import {
+  isCommentProviderPermitted,
+  loadProviderClient,
+  resolvePermittedCommentEndpoint,
+  type CdnMode,
+} from '../lib/comment-adapters'
 import type { AuroraLocale } from '../lib/i18n'
 import GiscusComment from './GiscusComment.vue'
 
@@ -15,6 +20,7 @@ interface Props {
   title: string
   locale: AuroraLocale
   cdnMode?: CdnMode
+  siteOrigin?: string
   settings: ProviderSettings
   labels: Labels
   noScriptText?: string
@@ -24,6 +30,8 @@ const host = ref<HTMLElement>()
 const status = ref('')
 let valineThemeObserver: MutationObserver | undefined
 let walineInstance: { destroy?: () => void } | undefined
+const mode = computed<CdnMode>(() => props.cdnMode || 'en')
+const providerPermitted = computed(() => isCommentProviderPermitted(props.provider, mode.value))
 const identity = computed(() => commentIdentity(props.provider, {
   legacyUid: props.legacyUid, canonicalPath: props.canonicalPath, legacyPath: props.legacyPath,
 }))
@@ -43,11 +51,26 @@ function hasRequiredSettings(): boolean {
 }
 
 onMounted(async () => {
+  if (!providerPermitted.value) {
+    status.value = props.labels.loadError
+    return
+  }
   if (props.provider === 'giscus') return
   if (!host.value) return
   status.value = props.labels.loading
   if (!hasRequiredSettings()) {
     status.value = props.labels.setupMissing
+    return
+  }
+  const runtimeOrigin = typeof window !== 'undefined' ? window.location.origin : props.siteOrigin
+  const resolvedTwikooEnv = props.provider === 'twikoo'
+    ? resolvePermittedCommentEndpoint(String(props.settings.envId || ''), mode.value, runtimeOrigin)
+    : undefined
+  const resolvedWalineUrl = props.provider === 'waline'
+    ? resolvePermittedCommentEndpoint(String(props.settings.serverUrl || ''), mode.value, runtimeOrigin)
+    : undefined
+  if ((props.provider === 'twikoo' && !resolvedTwikooEnv) || (props.provider === 'waline' && !resolvedWalineUrl)) {
+    status.value = props.labels.loadError
     return
   }
   if (props.provider === 'valine') {
@@ -58,8 +81,10 @@ onMounted(async () => {
   }
   try {
     const client = await loadProviderClient(props.provider, {
-      twikooEnvId: props.provider === 'twikoo' ? String(props.settings.envId || '') : undefined,
-      cdnMode: props.cdnMode,
+      twikooEnvId: resolvedTwikooEnv,
+      walineServerUrl: resolvedWalineUrl,
+      cdnMode: mode.value,
+      allowedOrigin: runtimeOrigin,
     })
     if (props.provider === 'valine') {
       const Valine = client as unknown as new (options: Record<string, unknown>) => unknown
@@ -72,13 +97,13 @@ onMounted(async () => {
     } else if (props.provider === 'twikoo') {
       const twikoo = client as unknown as { init(options: Record<string, unknown>): Promise<void> }
       await twikoo.init({
-        envId: props.settings.envId, region: props.settings.region || undefined,
+        envId: resolvedTwikooEnv, region: props.settings.region || undefined,
         el: host.value, path: identity.value, lang: providerLanguage.value,
       })
     } else {
       const Waline = client as unknown as { init(options: Record<string, unknown>): { destroy?: () => void } | Promise<{ destroy?: () => void }> | undefined }
       walineInstance = await Waline.init({
-        el: host.value, serverURL: props.settings.serverUrl, path: identity.value, lang: providerLanguage.value,
+        el: host.value, serverURL: resolvedWalineUrl, path: identity.value, lang: providerLanguage.value,
         reaction: props.settings.reaction, login: props.settings.login, meta: props.settings.meta,
         requiredMeta: props.settings.requiredMeta, commentSorting: props.settings.commentSorting,
         wordLimit: props.settings.wordLimit, pageSize: props.settings.pageSize,
@@ -101,7 +126,7 @@ onBeforeUnmount(() => {
   <div class="comment-island" :data-provider="provider" :data-comment-id="identity" :data-comment-aliases="aliases.join('|')">
     <p v-if="status" class="comment-status" role="status">{{ status }}</p>
     <p class="comment-page-title">{{ title }}</p>
-    <GiscusComment v-if="provider === 'giscus'" :settings="settings" :legacy-uid="legacyUid" :locale="locale" :loading-text="labels.loading" :error-text="labels.loadError" />
+    <GiscusComment v-if="provider === 'giscus' && providerPermitted" :settings="settings" :legacy-uid="legacyUid" :locale="locale" :cdn-mode="mode" :loading-text="labels.loading" :error-text="labels.loadError" />
     <div v-else ref="host" class="comment-provider-host"></div>
   </div>
 </template>

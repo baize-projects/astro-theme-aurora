@@ -70,8 +70,9 @@ function normalizeExportTargetUrl(rawUrl: string, options: SanitizeMarkdownOptio
     const cleanBase = options.baseUrl && options.baseUrl !== '/'
       ? `/${options.baseUrl.replace(/^\/+|\/+$/g, '')}`
       : ''
-    const alreadyPrefixed = cleanBase && (unwrapped === cleanBase || unwrapped.startsWith(`${cleanBase}/`))
-    const withBase = alreadyPrefixed ? unwrapped : `${cleanBase}${unwrapped}`
+    const withBase = cleanBase
+      ? `${cleanBase}${unwrapped === '/' ? '/' : unwrapped}`
+      : unwrapped
     try {
       const resolved = new URL(withBase, options.origin).toString()
       return rawUrl.startsWith('<') ? `<${resolved}>` : resolved

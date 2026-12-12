@@ -7,7 +7,7 @@ import { hasMathBlocks, isLocale, isPublicPost, resolveAuthorName } from '../lib
 import { buildPostLocaleLinks } from '../lib/locale-links'
 import { ogCardPathForPost } from '../lib/og-card'
 import { excerptFor, previousNext, selectHomePosts } from '../lib/posts'
-import { assertNoRouteCollisions, postAliases, publicAssetPath, resolvePostPath, routeManifestEntry, sitePath } from '../lib/routing'
+import { assertNoRouteCollisions, isHtmlAliasFileRoute, logicalAssetPath, postAliases, publicAssetPath, resolvePostPath, routeManifestEntry, sitePath } from '../lib/routing'
 
 export async function getStaticPaths() {
   const entries = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, 'en'))
@@ -16,7 +16,7 @@ export async function getStaticPaths() {
   for (const post of entries) {
     const canonical = resolvePostPath(post)
     const candidates = canonical.startsWith('/post/') ? postAliases(post) : [canonical, ...postAliases(post)]
-    for (const path of candidates) if (!path.endsWith('.html')) paths.set(path, post)
+    for (const path of candidates) if (!isHtmlAliasFileRoute(path)) paths.set(path, post)
   }
   return [...paths.entries()].map(([path, post]) => ({
     params: { path: path.replace(/^\//, '').replace(/\/$/, '') },
@@ -31,7 +31,9 @@ const { previous, next } = previousNext(selectHomePosts(publicEntries, config.th
 const manifest = routeManifestEntry(post)
 const { localeLinks, alternateLocaleLinks } = buildPostLocaleLinks(publicAllPosts, post, 'en')
 const description = post.data.description || excerptFor(post)
-const image = post.data.cover || (config.seo.autoOgImage ? ogCardPathForPost(post, 'en') : undefined)
+const image = post.data.cover
+  ? publicAssetPath(post.data.cover)
+  : (config.seo.autoOgImage ? logicalAssetPath(ogCardPathForPost(post, 'en')) : undefined)
 const authorName = resolveAuthorName(post.data.author, config.site.author)
 const { remarkPluginFrontmatter } = await render(post)
 const postHasMath = typeof remarkPluginFrontmatter?.hasMath === 'boolean'

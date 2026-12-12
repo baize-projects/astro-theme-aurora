@@ -117,7 +117,7 @@ const commentPath = normalizeRoutePath(linksPage?.data.commentPath || canonicalP
       <div class="post-html"><PageContent /></div>
       {hasProseEnhancements && <CodeCopyIsland client:load messages={messages} collapseLines={config.article.code.collapseLines} />}
       {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
-      {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
+      {hasEmbeds && config.siteMeta.cdn !== 'cn' && <RichEmbedIsland client:idle cdnMode={config.siteMeta.cdn} loadLabel={messages.loadEmbed} />}
       {(hasImages || hasMermaid) && <LightboxIsland client:load messages={messages} />}
     </div>
   )}

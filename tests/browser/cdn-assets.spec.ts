@@ -9,7 +9,7 @@ test('local CN asset parity: complete fixed namespaces and MIME types', async ({
   const errors: string[] = []
   page.on('request', request => requests.push(request.url()))
   page.on('pageerror', error => errors.push(error.message))
-  await page.route('https://twikoo.example/**', route => {
+  await page.route('**/_preflight/twikoo**', route => {
     const event = route.request().postDataJSON()?.event
     const body = event === 'GET_CONFIG'
       ? { code: 0, config: { SHOW_EMOTION: 'true', CAPTCHA_PROVIDER: 'Cap', CAP_BUILTIN: true } }
@@ -41,6 +41,8 @@ test('local CN asset parity: complete fixed namespaces and MIME types', async ({
     expect(result.type, file).toContain(mime)
     expect(result.size, file).toBeGreaterThan(0)
   }
+  const pageOrigin = new URL(page.url()).origin
+  expect(requests.filter(url => /^https?:/i.test(url) && new URL(url).origin !== pageOrigin)).toEqual([])
   expect(requests.filter(url => forbidden.test(url))).toEqual([])
   expect(errors).toEqual([])
 })

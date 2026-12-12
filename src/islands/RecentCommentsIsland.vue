@@ -13,6 +13,7 @@ const props = defineProps<{
   siteOrigin: string
   locale: AuroraLocale
   cdnMode?: CdnMode
+  routeMap?: Record<string, string>
   emptyText: string
   loadingText: string
   errorText: string
@@ -22,7 +23,15 @@ const status = ref<'loading' | 'ready' | 'error'>('loading')
 
 onMounted(async () => {
   try {
-    comments.value = await fetchRecentComments(props.provider, props.settings, props.count, props.base, props.siteOrigin, props.cdnMode)
+    comments.value = await fetchRecentComments(
+      props.provider,
+      props.settings,
+      props.count,
+      props.base,
+      props.siteOrigin,
+      props.cdnMode,
+      props.routeMap,
+    )
     status.value = 'ready'
   } catch {
     status.value = 'error'

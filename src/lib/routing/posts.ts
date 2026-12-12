@@ -1,7 +1,15 @@
 import { normalizeCommentPath } from '../comments.ts'
 import { defaultLocale, normalizeLocale, type AuroraLocale } from '../i18n.ts'
+import {
+  assertValidPermalinkPath,
+  entryRelativeSlug,
+  isHtmlAliasFileRoute,
+  normalizeSlugPath,
+} from '../permalink-utils.ts'
 import type { PostEntry, RouteManifestEntry, RouteMode, RouteOptions } from './types.ts'
 import { configuredPathSlugMode, localePath, normalizeRoutePath, sitePath, stripLocalePath } from './paths.ts'
+
+export { assertValidPermalinkPath, entryRelativeSlug, isHtmlAliasFileRoute, normalizeSlugPath }
 
 function defaultMode(post: PostEntry): RouteMode {
   if (post.data.permalink) return 'explicit'
@@ -10,42 +18,35 @@ function defaultMode(post: PostEntry): RouteMode {
   return configuredPathSlugMode() === 'uid' ? 'uid' : 'slug'
 }
 
-function entryBasename(id: string): string {
-  const normalized = id.replace(/\\/g, '/').replace(/\.md$/i, '')
-  const segments = normalized.split('/').filter(Boolean)
-  return segments[segments.length - 1] || normalized
-}
-
 function toCanonicalDirectoryRoute(route: string): string {
-  if (/\/index\.html?$/i.test(route)) {
-    return normalizeRoutePath(route.replace(/\/index\.html?$/i, '/'))
+  if (/\/index\.(?:html|htm)$/.test(route)) {
+    return normalizeRoutePath(route.replace(/\/index\.(?:html|htm)$/, '/'))
   }
-  if (/\.html?$/i.test(route)) {
-    return normalizeRoutePath(route.replace(/\.html?$/i, '/'))
+  if (/\.(?:html|htm)$/.test(route)) {
+    return normalizeRoutePath(route.replace(/\.(?:html|htm)$/, '/'))
   }
   return normalizeRoutePath(route)
 }
 
-function normalizeAliasRoute(route: string, locale: AuroraLocale): string {
+function normalizeAliasRoute(route: string, locale: AuroraLocale, postId?: string): string {
+  assertValidPermalinkPath(route, postId)
   const localized = localePath(route, locale)
-  if (/\/index\.html?$/i.test(localized)) {
-    return normalizeRoutePath(localized.replace(/\/index\.html?$/i, '/'))
-  }
-  if (/\.htm$/i.test(localized)) {
-    return `${localized.slice(0, -4)}.html`
+  if (/\/index\.(?:html|htm)$/.test(localized)) {
+    return normalizeRoutePath(localized.replace(/\/index\.(?:html|htm)$/, '/'))
   }
   return localized
 }
 
 export function postSlug(post: PostEntry, mode: RouteMode = defaultMode(post)): string {
   if (mode === 'uid') return post.data.legacyUid
-  return post.data.slug || entryBasename(post.id)
+  return normalizeSlugPath(post.data.slug || entryRelativeSlug(post.id))
 }
 
 export function resolvePostPath(post: PostEntry, options: RouteOptions = {}): string {
   const locale = options.locale || defaultLocale
   const mode = options.mode ?? defaultMode(post)
   if (mode === 'explicit' && post.data.permalink) {
+    assertValidPermalinkPath(post.data.permalink, post.id)
     const localized = localePath(post.data.permalink, locale)
     return options.htmlExtension ? localized : toCanonicalDirectoryRoute(localized)
   }
@@ -63,13 +64,17 @@ export function postAliases(post: PostEntry): string[] {
 
 export function postAliasesForLocale(post: PostEntry, locale: AuroraLocale): string[] {
   const canonical = resolvePostPath(post, { locale })
-  const aliases = new Set<string>(post.data.legacyPermalinks.map((path) => normalizeAliasRoute(path, locale)))
-  if (post.data.permalink && /\.html?$/i.test(post.data.permalink)) {
-    aliases.add(normalizeAliasRoute(post.data.permalink, locale))
+  const aliases = new Set<string>(post.data.legacyPermalinks.map((path) => normalizeAliasRoute(path, locale, post.id)))
+  if (post.data.permalink && isHtmlAliasFileRoute(post.data.permalink.trim().split(/[?#]/, 1)[0] || '')) {
+    aliases.add(normalizeAliasRoute(post.data.permalink, locale, post.id))
   }
   const slugPath = resolvePostPath(post, { mode: 'slug', locale })
   const uidPath = resolvePostPath(post, { mode: 'uid', locale })
-  aliases.add(`${slugPath.replace(/\/$/, '')}.html`)
+  const defaultHtmlAlias = `${slugPath.replace(/\/$/, '')}.html`
+  const defaultHtmAlias = `${slugPath.replace(/\/$/, '')}.htm`
+  if (!aliases.has(defaultHtmAlias)) {
+    aliases.add(defaultHtmlAlias)
+  }
   if (uidPath !== canonical) aliases.add(uidPath)
   if (slugPath !== canonical) aliases.add(slugPath)
   aliases.delete(canonical)
@@ -135,10 +140,17 @@ export function assertNoRouteCollisions(posts: PostEntry[], locale?: AuroraLocal
       }
       claimedTranslations.set(translationSlot, post.id)
     }
+    const rawPermalinks = [
+      ...(post.data.permalink ? [post.data.permalink] : []),
+      ...post.data.legacyPermalinks,
+    ]
+    for (const rawPermalink of rawPermalinks) {
+      assertValidPermalinkPath(rawPermalink, post.id)
+    }
     const paths = [resolvePostPath(post, { locale: postLocale }), ...postAliasesForLocale(post, postLocale)]
     for (const path of paths) {
       const normalized = normalizeRoutePath(path)
-      if (/\.[a-z0-9]+$/i.test(normalized) && !normalized.endsWith('.html')) {
+      if (!normalized.endsWith('/') && !isHtmlAliasFileRoute(normalized)) {
         throw new Error(`Unsupported file permalink extension: ${normalized} for ${post.id}`)
       }
       const previous = claimed.get(normalized)

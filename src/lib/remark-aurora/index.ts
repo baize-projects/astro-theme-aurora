@@ -14,17 +14,21 @@ export type {
   VisitState,
 } from './types.ts'
 
-function needsBasePrefix(path: string, base: string): boolean {
+function isLogicalRootRelativeUrl(path: string, base: string): boolean {
   if (!base) return false
-  if (!path.startsWith('/') || path.startsWith('//')) return false
-  return path !== base && !path.startsWith(`${base}/`)
+  return path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\')
+}
+
+function prefixLogicalUrl(path: string, base: string): string {
+  if (!isLogicalRootRelativeUrl(path, base)) return path
+  return `${base}${path === '/' ? '/' : path}`
 }
 
 function prefixRawAssetUrls(value: string, base: string): string {
   if (!base) return value
   const withSingleAttrs = value.replace(/(\b(?:href|src|poster)\s*=\s*["'])(\/[^"']*)/gi, (match, prefix: string, path: string) => {
-    if (!needsBasePrefix(path, base)) return match
-    return `${prefix}${base}${path}`
+    if (!isLogicalRootRelativeUrl(path, base)) return match
+    return `${prefix}${prefixLogicalUrl(path, base)}`
   })
   return withSingleAttrs.replace(/(\b(?:srcset|imagesrcset)\s*=\s*)(["'])([^"']*)\2/gi, (_match, prefix: string, quote: string, candidates: string) => {
     return `${prefix}${quote}${rewriteSrcset(candidates, base)}${quote}`
@@ -75,15 +79,15 @@ function visit(nodes: MarkdownNode[], base: string, state: VisitState): Markdown
       }
     }
     const url = node.url
-    if ((node.type === 'link' || node.type === 'image') && typeof url === 'string' && needsBasePrefix(url, base)) {
-      node.url = `${base}${url}`
+    if ((node.type === 'link' || node.type === 'image') && typeof url === 'string' && isLogicalRootRelativeUrl(url, base)) {
+      node.url = prefixLogicalUrl(url, base)
     }
     const properties = node.properties
     if (properties) {
       for (const key of ['href', 'src']) {
         const value = properties[key]
-        if (typeof value === 'string' && needsBasePrefix(value, base)) {
-          properties[key] = `${base}${value}`
+        if (typeof value === 'string' && isLogicalRootRelativeUrl(value, base)) {
+          properties[key] = prefixLogicalUrl(value, base)
         }
       }
     }

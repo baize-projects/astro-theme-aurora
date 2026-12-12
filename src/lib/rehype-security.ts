@@ -1,3 +1,5 @@
+import { isAllowedCnResourceUrl } from './cn-policy.ts'
+
 interface HNode {
   type?: string
   tagName?: string
@@ -8,6 +10,7 @@ interface HNode {
 
 export interface RehypeSecurityOptions {
   cdnMode?: 'en' | 'cn'
+  siteOrigin?: string
 }
 
 const removedTags = new Set([
@@ -49,7 +52,6 @@ const forbiddenProperties = new Set([
   'formtarget',
   'formnovalidate',
 ])
-const restrictedPublicCdnHost = /(?:^|\.)(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|esm\.sh|fonts\.googleapis\.com|fonts\.gstatic\.com)$/i
 const safeStyleDeclaration = /^(?:color|background-color|font-style|font-weight|text-decoration|overflow-x|--shiki-(?:dark|light)(?:-(?:bg|font-style|font-weight|text-decoration))?)\s*:\s*(?:#[0-9a-f]{3,8}|italic|normal|bold|[1-9]00|underline|line-through|none|auto)$/i
 
 export function safeUrl(value: string): boolean {
@@ -63,23 +65,12 @@ export function safeUrl(value: string): boolean {
   return !cleaned.includes(':')
 }
 
-function isRestrictedPublicCdnUrl(raw: string): boolean {
-  const cleaned = raw.trim()
-  if (!cleaned) return false
-  try {
-    const parsed = new URL(cleaned.startsWith('//') ? `https:${cleaned}` : cleaned)
-    return restrictedPublicCdnHost.test(parsed.hostname)
-  } catch {
-    return false
-  }
-}
-
-function sanitizeSrcsetProperty(raw: string, blockPublicCdn: boolean): string | undefined {
+function sanitizeSrcsetProperty(raw: string, restrictCnAutoLoad: boolean, siteOrigin?: string): string | undefined {
   const parts = raw.split(',').map((item) => item.trim()).filter(Boolean)
   const allowed = parts.filter((candidate) => {
     const url = candidate.split(/\s+/, 1)[0] || ''
     if (!safeUrl(url)) return false
-    if (blockPublicCdn && isRestrictedPublicCdnUrl(url)) return false
+    if (restrictCnAutoLoad && !isAllowedCnResourceUrl(url, siteOrigin)) return false
     return true
   })
   return allowed.length > 0 ? allowed.join(', ') : undefined
@@ -131,7 +122,13 @@ function extractPlainText(nodes?: HNode[]): string {
     .join('')
 }
 
-function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false, inForeign = false): HNode[] {
+function visit(
+  nodes: HNode[],
+  restrictCnAutoLoad: boolean,
+  siteOrigin?: string,
+  inShikiPre = false,
+  inForeign = false,
+): HNode[] {
   const kept: HNode[] = []
   for (const node of nodes) {
     if (node.type === 'element' && node.tagName) {
@@ -176,7 +173,7 @@ function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false, inFo
           if (!allowCodeStyle || !safeShikiStyle(value)) delete node.properties[key]
         } else if (normalized === 'srcset' || normalized === 'imagesrcset') {
           const textValue = Array.isArray(value) ? value.map(String).join(', ') : typeof value === 'string' ? value : ''
-          const cleaned = sanitizeSrcsetProperty(textValue, blockPublicCdn)
+          const cleaned = sanitizeSrcsetProperty(textValue, restrictCnAutoLoad, siteOrigin)
           if (!cleaned) delete node.properties[key]
           else node.properties[key] = Array.isArray(value) ? cleaned.split(', ') : cleaned
         } else if (urlProperties.has(normalized)) {
@@ -185,7 +182,7 @@ function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false, inFo
           if (
             typeof value !== 'string'
             || !safeUrl(value)
-            || (blockPublicCdn && isAutoLoad && isRestrictedPublicCdnUrl(value))
+            || (restrictCnAutoLoad && isAutoLoad && !isAllowedCnResourceUrl(value, siteOrigin))
           ) {
             delete node.properties[key]
           }
@@ -196,7 +193,7 @@ function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false, inFo
         node.properties.rel = [...new Set([...rel, 'noopener', 'noreferrer'])].join(' ')
       }
     }
-    if (node.children) node.children = visit(node.children, blockPublicCdn, allowCodeStyle, nextForeign)
+    if (node.children) node.children = visit(node.children, restrictCnAutoLoad, siteOrigin, allowCodeStyle, nextForeign)
     kept.push(node)
   }
   return kept
@@ -204,8 +201,8 @@ function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false, inFo
 
 /** Keep useful Markdown media and details while removing executable or policy-violating raw HTML. */
 export function rehypeSecurity(options: RehypeSecurityOptions = {}) {
-  const blockPublicCdn = options.cdnMode === 'cn'
+  const restrictCnAutoLoad = options.cdnMode === 'cn'
   return (tree: HNode) => {
-    if (tree.children) tree.children = visit(tree.children, blockPublicCdn)
+    if (tree.children) tree.children = visit(tree.children, restrictCnAutoLoad, options.siteOrigin)
   }
 }

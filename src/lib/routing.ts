@@ -6,6 +6,7 @@ export {
   localeFromPath,
   localePath,
   localizedSitePath,
+  logicalAssetPath,
   normalizeRoutePath,
   prefixLogicalBase,
   publicAssetPath,
@@ -17,6 +18,10 @@ export {
 } from './routing/paths.ts'
 export {
   assertNoRouteCollisions,
+  assertValidPermalinkPath,
+  entryRelativeSlug,
+  isHtmlAliasFileRoute,
+  normalizeSlugPath,
   postAliases,
   postAliasesForLocale,
   postPath,

@@ -8,11 +8,12 @@ const props = defineProps<{
   settings: Readonly<AuroraConfigValue['comments']['giscus']>
   legacyUid: string
   locale: AuroraLocale
+  cdnMode?: 'en' | 'cn'
   loadingText: string
   errorText: string
 }>()
 const host = ref<HTMLElement>()
-const status = ref(props.loadingText)
+const status = ref(props.cdnMode === 'cn' ? props.errorText : props.loadingText)
 const isDark = ref(false)
 const theme = computed(() => props.settings.theme === 'auto'
   ? isDark.value ? 'dark' : 'light'
@@ -55,6 +56,7 @@ function onGiscusMessage(event: MessageEvent) {
 }
 
 onMounted(() => {
+  if (props.cdnMode === 'cn') return
   systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
   syncTheme()
   themeObserver = new MutationObserver(syncTheme)
@@ -81,6 +83,7 @@ onBeforeUnmount(() => {
   <div ref="host" class="giscus-comment-host">
     <p v-if="status" class="comment-status" role="status">{{ status }}</p>
     <Giscus
+      v-if="cdnMode !== 'cn'"
       :repo="repo"
       :repo-id="settings.repoId"
       :category="settings.category || undefined"

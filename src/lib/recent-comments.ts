@@ -1,4 +1,11 @@
-import { loadProviderClient, type CdnMode, type CommentProvider } from './comment-adapters.ts'
+import {
+  isAllowedCnResourceUrl,
+  isCommentProviderPermitted,
+  loadProviderClient,
+  resolvePermittedCommentEndpoint,
+  type CdnMode,
+  type CommentProvider,
+} from './comment-adapters.ts'
 import type { AuroraConfig } from './config-loader.ts'
 
 export interface RecentComment {
@@ -12,6 +19,21 @@ export interface RecentComment {
 
 type RecentSettings = Pick<AuroraConfig['comments'], 'twikoo' | 'waline'>
 
+const LOGICAL_ROUTE_NAMESPACES = new Set([
+  '/post',
+  '/cn',
+  '/tw',
+  '/page',
+  '/tags',
+  '/categories',
+  '/archives',
+  '/authors',
+  '/about',
+  '/links',
+  '/moments',
+  '/search',
+])
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 }
@@ -21,15 +43,40 @@ function asText(...values: unknown[]): string {
   return typeof value === 'string' ? value.replace(/<(script|style|iframe)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) : ''
 }
 
-function safeAvatar(value: unknown): string | undefined {
+function safeAvatar(value: unknown, siteOrigin: string, cdnMode: CdnMode): string | undefined {
   if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return undefined
+  if (cdnMode === 'cn') {
+    if (!isAllowedCnResourceUrl(trimmed, siteOrigin)) return undefined
+    try {
+      const resolved = new URL(trimmed, siteOrigin)
+      return trimmed.startsWith('/') ? trimmed : resolved.toString()
+    } catch {
+      return undefined
+    }
+  }
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('\\')) return trimmed
   try {
-    const url = new URL(value)
+    const url = new URL(trimmed)
     return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password ? url.toString() : undefined
   } catch { return undefined }
 }
 
-function safeTarget(value: unknown, base: string, siteOrigin: string): string | undefined {
+function lookupManifestRoute(pathname: string, routeMap?: Readonly<Record<string, string>>): string | undefined {
+  if (!routeMap) return undefined
+  const direct = routeMap[pathname]
+  if (direct) return direct
+  const alt = pathname.endsWith('/') && pathname !== '/' ? pathname.slice(0, -1) : `${pathname}/`
+  return routeMap[alt]
+}
+
+function safeTarget(
+  value: unknown,
+  base: string,
+  siteOrigin: string,
+  routeMap?: Readonly<Record<string, string>>,
+): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined
   const candidate = value.trim()
   if (candidate.startsWith('//') || candidate.includes('\\') || /[\u0000-\u001f]/.test(candidate)) return undefined
@@ -39,11 +86,22 @@ function safeTarget(value: unknown, base: string, siteOrigin: string): string | 
   let origin: URL
   try { origin = new URL(siteOrigin) } catch { return undefined }
   if (url.origin !== origin.origin || url.username || url.password) return undefined
-  const normalizedBase = base === '/' ? '' : `/${base.replace(/^\/+|\/+$/g, '')}`
   const pathname = url.pathname
-  const withBase = normalizedBase && pathname !== normalizedBase && !pathname.startsWith(`${normalizedBase}/`)
-    ? `${normalizedBase}${pathname.startsWith('/') ? pathname : `/${pathname}`}`
-    : pathname
+  const mapped = lookupManifestRoute(pathname, routeMap)
+  if (mapped) return `${mapped}${url.search}${url.hash}`
+
+  const normalizedBase = base === '/' ? '' : `/${base.replace(/^\/+|\/+$/g, '')}`
+  if (!normalizedBase) return `${pathname}${url.search}${url.hash}`
+
+  const overlapsLogicalNamespace = LOGICAL_ROUTE_NAMESPACES.has(normalizedBase)
+  const doublePrefix = `${normalizedBase}${normalizedBase}`
+  const alreadyPrefixed = overlapsLogicalNamespace
+    ? (pathname === doublePrefix || pathname.startsWith(`${doublePrefix}/`))
+    : (pathname === normalizedBase || pathname.startsWith(`${normalizedBase}/`))
+
+  const withBase = alreadyPrefixed
+    ? pathname
+    : `${normalizedBase}${pathname === '/' ? '/' : (pathname.startsWith('/') ? pathname : `/${pathname}`)}`
   return `${withBase}${url.search}${url.hash}`
 }
 
@@ -71,15 +129,23 @@ function rowsFrom(value: unknown): unknown[] {
   return []
 }
 
-export function normalizeRecentComments(value: unknown, base: string, siteOrigin: string): RecentComment[] {
+export function normalizeRecentComments(
+  value: unknown,
+  base: string,
+  siteOrigin: string,
+  cdnMode: CdnMode = 'en',
+  routeMap?: Readonly<Record<string, string>>,
+): RecentComment[] {
   return rowsFrom(value).flatMap((raw, index) => {
     const row = asRecord(raw)
     if (!row) return []
     const author = asText(row.nick, row.author, row.name) || 'Anonymous'
     const content = asText(row.commentText, row.comment, row.content, row.text)
-    const href = safeTarget(row.url, base, siteOrigin) || safeTarget(row.path, base, siteOrigin) || safeTarget(row.href, base, siteOrigin)
+    const href = safeTarget(row.url, base, siteOrigin, routeMap)
+      || safeTarget(row.path, base, siteOrigin, routeMap)
+      || safeTarget(row.href, base, siteOrigin, routeMap)
     if (!href || !content) return []
-    const avatar = safeAvatar(row.avatar || row.avatarUrl)
+    const avatar = safeAvatar(row.avatar || row.avatarUrl, siteOrigin, cdnMode)
     const id = asText(row.id, row._id) || `${href}:${index}`
     return [{ id, author, ...(avatar ? { avatar } : {}), content, href, createdAt: asTimestamp(row.created, row.createdAt, row.time, row.date) }]
   })
@@ -92,28 +158,41 @@ export async function fetchRecentComments(
   base: string,
   siteOrigin: string,
   cdnMode: CdnMode = 'en',
+  routeMap?: Readonly<Record<string, string>>,
 ): Promise<RecentComment[]> {
+  if (!isCommentProviderPermitted(provider, cdnMode)) {
+    if (cdnMode === 'cn') throw new Error(`${provider} recent comments are disabled in site_meta.cdn: cn mode`)
+    return []
+  }
+  const runtimeOrigin = cdnMode === 'cn' && typeof globalThis.location?.origin === 'string'
+    ? globalThis.location.origin
+    : siteOrigin
+
   let result: unknown
   if (provider === 'twikoo') {
     if (!settings.twikoo.envId) return []
-    const api = await loadProviderClient('twikoo', { twikooEnvId: settings.twikoo.envId, cdnMode })
+    const envId = resolvePermittedCommentEndpoint(settings.twikoo.envId, cdnMode, runtimeOrigin)
+    if (!envId) throw new Error('Twikoo recent-comments endpoint must be same-origin in CN mode')
+    const api = await loadProviderClient('twikoo', { twikooEnvId: envId, cdnMode, allowedOrigin: runtimeOrigin })
     if (typeof api.getRecentComments !== 'function') throw new Error('Twikoo recent-comments API is unavailable')
     result = await (api.getRecentComments as (options: Record<string, unknown>) => Promise<unknown>)({
-      envId: settings.twikoo.envId,
+      envId,
       ...(settings.twikoo.region ? { region: settings.twikoo.region } : {}),
       pageSize: count,
       includeReply: false,
     })
   } else if (provider === 'waline') {
     if (!settings.waline.serverUrl) return []
-    const api = await loadProviderClient('waline', { cdnMode })
+    const serverURL = resolvePermittedCommentEndpoint(settings.waline.serverUrl, cdnMode, runtimeOrigin)
+    if (!serverURL) throw new Error('Waline recent-comments serverURL must be same-origin in CN mode')
+    const api = await loadProviderClient('waline', { walineServerUrl: serverURL, cdnMode, allowedOrigin: runtimeOrigin })
     if (typeof api.RecentComments !== 'function') throw new Error('Waline recent-comments API is unavailable')
     result = await (api.RecentComments as (options: Record<string, unknown>) => Promise<unknown>)({
-      serverURL: settings.waline.serverUrl,
+      serverURL,
       count,
     })
   } else {
     return []
   }
-  return normalizeRecentComments(result, base, siteOrigin).slice(0, count)
+  return normalizeRecentComments(result, base, runtimeOrigin, cdnMode, routeMap).slice(0, count)
 }

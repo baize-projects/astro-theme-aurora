@@ -52,6 +52,40 @@ test('Pagefind search returns a real result and navigates with the configured ba
   await expect(page.locator('.article-title, .page-heading').first()).toBeVisible()
 })
 
+test('Pagefind search does not jump to stale result when Enter is pressed while next query is still loading', async ({ page }) => {
+  test.skip(Boolean(process.env.PLAYWRIGHT_PAGES), 'The RC suite targets the standalone Astro build.')
+  await page.goto(route('/search/'))
+  await page.evaluate(() => localStorage.removeItem('aurora-recent-searches'))
+  const input = page.getByRole('searchbox', { name: 'Search' })
+  await expect(page.locator('astro-island:has(input.search-input)')).not.toHaveAttribute('ssr', '')
+
+  await input.fill('proves')
+  await expect(page.locator('.search-result')).toHaveCount(1)
+  await expect(page.locator('.search-result').first()).toHaveAttribute('href', `${basePath}/post/architecture-smoke/`)
+
+  let interceptedFragments = 0
+  let releaseFragment!: () => void
+  const fragmentGate = new Promise<void>((resolve) => { releaseFragment = resolve })
+  await page.route('**/pagefind/fragment/**', async (intercepted) => {
+    interceptedFragments += 1
+    await fragmentGate
+    await intercepted.continue()
+  })
+
+  await input.fill('Bilibili')
+  await expect.poll(() => interceptedFragments).toBeGreaterThan(0)
+  await expect(page.locator('.search-result')).toHaveCount(0)
+  await expect(page.locator('.search-state')).toContainText('Searching')
+  await input.press('Enter')
+  expect(new URL(page.url()).pathname).toBe(route('/search/'))
+  expect(await page.evaluate(() => localStorage.getItem('aurora-recent-searches'))).toBeNull()
+
+  releaseFragment()
+  await expect(page.locator('.search-result').first()).toHaveAttribute('href', `${basePath}/post/markdown-syntax-showcase/`)
+  await input.press('Enter')
+  await expect(page).toHaveURL(new RegExp('/post/markdown-syntax-showcase/$'))
+})
+
 test('Chinese Pagefind search stays inside the Chinese locale', async ({ page }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_PAGES), 'The RC suite targets the standalone Astro build.')
   const entryResponse = await page.request.get(route('/pagefind/pagefind-entry.json'))

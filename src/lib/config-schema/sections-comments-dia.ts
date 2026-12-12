@@ -42,7 +42,7 @@ export const twikooSchema = z.object({
 }).strict().default({})
 
 export const walineSchema = z.object({
-  server_url: httpUrl.or(z.literal('')).default(''),
+  server_url: httpUrl.or(localAssetPath).or(z.literal('')).default(''),
   language: z.enum(['auto', 'en', 'zh-CN', 'zh-TW']).default('auto'),
   reaction: z.boolean().default(false),
   login: z.enum(['enable', 'disable', 'force']).default('disable'),

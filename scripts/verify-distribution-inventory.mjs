@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync, existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { distributionInventory, inventoryLabel, inventoryLicenseTarget, incompleteNotices } from './third-party-distribution.mjs'
@@ -11,7 +11,7 @@ const root = resolve(import.meta.dirname, '..')
 const drift = 'Third-party redistribution inventory needs review'
 
 export function verifySourceMapInventory(read = path => readFileSync(resolve(root, path), 'utf8')) {
-  for (const name of ['valine', 'twikoo', '@waline/client', 'leancloud-storage', '@cap.js/widget', '@cap.js/wasm', 'pako', '@fortawesome/fontawesome-free']) {
+  for (const name of ['valine', 'twikoo', '@waline/client', 'leancloud-storage', '@cap.js/widget', '@cap.js/wasm', 'pako', '@fortawesome/fontawesome-free', 'pagefind']) {
     const manifest = JSON.parse(read(`node_modules/${name}/package.json`))
     assert.ok(distributionInventory.some(item => item.name === name && item.version === manifest.version && item.license === manifest.license), `${drift}: direct redistributed ${name} metadata changed`)
   }
@@ -68,6 +68,94 @@ export function verifySourceMapInventory(read = path => readFileSync(resolve(roo
   }
 }
 
+function listDeployableFiles(directory) {
+  if (!existsSync(directory)) return []
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = join(directory, entry.name)
+    return entry.isDirectory() ? listDeployableFiles(fullPath) : [fullPath]
+  })
+}
+
+export function verifyDeployableRuntimeCoverage(dist = resolve(root, 'dist')) {
+  const pagefindDir = resolve(dist, 'pagefind')
+  if (existsSync(pagefindDir)) {
+    const pagefindManifest = JSON.parse(readFileSync(resolve(root, 'node_modules/pagefind/package.json'), 'utf8'))
+    assert.ok(
+      distributionInventory.some(item => item.name === 'pagefind' && item.version === pagefindManifest.version),
+      `${drift}: deployable /pagefind/ runtime missing matching pagefind inventory entry`,
+    )
+    const pagefindJsPath = resolve(pagefindDir, 'pagefind.js')
+    if (existsSync(pagefindJsPath)) {
+      const pagefindJs = readFileSync(pagefindJsPath, 'utf8')
+      assert.ok(pagefindJs.includes(pagefindManifest.version), `${drift}: dist/pagefind/pagefind.js version drifted from ${pagefindManifest.version}`)
+    }
+    const highlightPath = resolve(pagefindDir, 'pagefind-highlight.js')
+    if (existsSync(highlightPath)) {
+      const highlightText = readFileSync(highlightPath, 'utf8')
+      const markMatch = /mark\.js v(\d+\.\d+\.\d+)/.exec(highlightText)
+      assert.ok(markMatch, `${drift}: pagefind-highlight.js bundled mark.js banner changed`)
+      assert.ok(
+        distributionInventory.some(item => item.name === 'mark.js' && item.version === markMatch[1]),
+        `${drift}: pagefind-highlight.js mark.js@${markMatch[1]} missing from inventory`,
+      )
+    }
+    const uiPath = resolve(pagefindDir, 'pagefind-ui.js')
+    if (existsSync(uiPath) && readFileSync(uiPath, 'utf8').includes('__svelte')) {
+      assert.ok(
+        distributionInventory.some(item => item.name === 'svelte' && /pagefind/i.test(item.origin)),
+        `${drift}: pagefind-ui.js Svelte runtime missing from inventory`,
+      )
+    }
+    const pagefindFiles = readdirSync(pagefindDir)
+    if (pagefindFiles.some(name => /^wasm\..+\.pagefind$/.test(name))) {
+      assert.ok(
+        distributionInventory.some(item => item.name === 'wasm-bindgen'),
+        `${drift}: Pagefind WASM binding support missing from inventory`,
+      )
+    }
+  }
+
+  const astroDir = resolve(dist, '_astro')
+  if (existsSync(astroDir)) {
+    for (const entry of readdirSync(astroDir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (entry.name === 'katex') {
+          assert.ok(distributionInventory.some(item => item.name === 'katex'), `${drift}: /_astro/katex missing from inventory`)
+        } else if (entry.name === 'prismjs') {
+          assert.ok(distributionInventory.some(item => item.name === 'prismjs' && item.origin.includes('copied')), `${drift}: /_astro/prismjs missing from inventory`)
+        } else if (entry.name === 'vendor') {
+          const vendorSubdirs = readdirSync(resolve(astroDir, 'vendor'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)
+          for (const sub of vendorSubdirs) {
+            assert.equal(sub, 'twikoo', `${drift}: uninventoried third-party vendor directory _astro/vendor/${sub}`)
+          }
+          for (const req of ['twikoo', '@cap.js/widget', '@cap.js/wasm', 'hashwx', 'pako']) {
+            assert.ok(distributionInventory.some(item => item.name === req), `${drift}: _astro/vendor/twikoo requires ${req} in inventory`)
+          }
+        } else {
+          assert.fail(`${drift}: uninventoried third-party runtime directory _astro/${entry.name}`)
+        }
+      } else if (/^valine\.[^.]+\.js$/.test(entry.name)) {
+        assert.ok(distributionInventory.some(item => item.name === 'valine'), `${drift}: local Valine chunk missing from inventory`)
+        assert.ok(distributionInventory.some(item => item.name === 'leancloud-storage'), `${drift}: local LeanCloud chunk missing from inventory`)
+      } else if (/^waline\.[^.]+\.(?:js|css)$/.test(entry.name)) {
+        assert.ok(distributionInventory.some(item => item.name === '@waline/client'), `${drift}: local Waline chunk missing from inventory`)
+      } else if (/^twikoo(?:-cloudbase)?\.[^.]+\.js$/.test(entry.name)) {
+        assert.ok(distributionInventory.some(item => item.name === 'twikoo'), `${drift}: local Twikoo chunk missing from inventory`)
+      }
+    }
+  }
+
+  for (const filePath of listDeployableFiles(dist)) {
+    const rel = relative(dist, filePath).replaceAll('\\', '/')
+    if (rel.startsWith('_licenses/')) continue
+    if (rel.endsWith('.wasm') || /^wasm\..+\.pagefind$/.test(rel.split('/').pop() || '')) {
+      const coveredWasm = /^pagefind\/wasm\..+\.pagefind$/.test(rel)
+        || /^_astro\/vendor\/twikoo\/2\.0\.8\/(?:cap_wasm_bg|hashwx)\.wasm$/.test(rel)
+      assert.ok(coveredWasm, `${drift}: uninventoried deployable WASM runtime artifact ${rel}`)
+    }
+  }
+}
+
 export function verifyDeployableNotices(dist = resolve(root, 'dist')) {
   const lines = readFileSync(resolve(dist, 'THIRD_PARTY_NOTICES.txt'), 'utf8').split('\n')
   for (const item of distributionInventory) {
@@ -96,6 +184,7 @@ export function verifyDeployableNotices(dist = resolve(root, 'dist')) {
   assert.ok(archive.endsWith('.tar.gz'), 'Deployable corresponding source must be a real gzip archive, not base64 text')
   const tar = gunzipSync(readFileSync(resolve(dist, archive))).toString('utf8')
   for (const path of ['CMakeLists.txt', 'src/compiler_wasm.c', 'src/hashwx.c', 'LICENSE']) assert.ok(tar.includes(path), `hashwx corresponding source lacks ${path}`)
+  verifyDeployableRuntimeCoverage(dist)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

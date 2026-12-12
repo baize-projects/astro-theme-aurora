@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Script } from 'node:vm'
@@ -7,7 +7,7 @@ import { localTwikooAssets } from './local-twikoo-assets.mjs'
 import { localCommentDevAsset, createLocalCommentAssetMiddleware } from './local-comment-assets.mjs'
 import { readBuildConfig } from './build-config.mjs'
 import { distributionInventory } from './third-party-distribution.mjs'
-import { verifySourceMapInventory } from './verify-distribution-inventory.mjs'
+import { verifyDeployableRuntimeCoverage, verifySourceMapInventory } from './verify-distribution-inventory.mjs'
 import { AuroraConfigSchema } from '../src/lib/config-schema.ts'
 
 for (const base of ['/tick`/', '/cash$&/', '/space%20ok/', '/uni-中文/', '/dollar$1/', '/double$$/']) {
@@ -81,10 +81,27 @@ try {
   rmSync(directory, { recursive: true, force: true })
 }
 
-for (const name of ['DOMPurify', 'object-assign', 'is-buffer', 'Vue', '@fortawesome/fontawesome-free']) assert.ok(distributionInventory.some(item => item.name === name))
+for (const name of ['DOMPurify', 'object-assign', 'is-buffer', 'Vue', '@fortawesome/fontawesome-free', 'pagefind', 'mark.js', 'svelte']) {
+  assert.ok(distributionInventory.some(item => item.name === name), `Expected ${name} in distributionInventory`)
+}
 verifySourceMapInventory()
 assert.throws(() => verifySourceMapInventory(path => readFileSync(path, 'utf8').replaceAll('3.5.35', '3.5.36')), /inventory needs review/i)
 assert.throws(() => verifySourceMapInventory(path => readFileSync(path, 'utf8').replaceAll('.version=`3.4.15`', '.version=`3.4.16`')), /inventory needs review/i)
 assert.throws(() => verifySourceMapInventory(path => readFileSync(path, 'utf8').replaceAll('object-assign/index.js', 'new-helper/index.js')), /inventory needs review/i)
+
+// P1-06: Reverse deployable directory & WASM audit catches uninventoried runtime artifacts
+const rogueDist = mkdtempSync(join(tmpdir(), 'aurora-rogue-dist-'))
+try {
+  mkdirSync(join(rogueDist, '_astro/untracked-sdk'), { recursive: true })
+  writeFileSync(join(rogueDist, '_astro/untracked-sdk/runtime.js'), 'window.__rogue=1')
+  assert.throws(() => verifyDeployableRuntimeCoverage(rogueDist), /uninventoried third-party runtime directory/i)
+
+  rmSync(join(rogueDist, '_astro/untracked-sdk'), { recursive: true, force: true })
+  mkdirSync(join(rogueDist, 'search-extra'), { recursive: true })
+  writeFileSync(join(rogueDist, 'search-extra/engine.wasm'), Buffer.from([0x00, 0x61, 0x73, 0x6d]))
+  assert.throws(() => verifyDeployableRuntimeCoverage(rogueDist), /uninventoried deployable WASM runtime artifact/i)
+} finally {
+  rmSync(rogueDist, { recursive: true, force: true })
+}
 // A known version/source drift must fail loudly, not silently retain obsolete notices.
 console.log('R2/R3 namespace boundaries, R4 six schema-valid serialized bases, R5 strict helper fallback: PASS; inventory coverage is checked separately from complete license acceptance.')

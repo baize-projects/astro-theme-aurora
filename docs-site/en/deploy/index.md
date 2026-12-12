@@ -12,4 +12,4 @@ Set `site.url`/`site.base` in `_config.yml` or override them with `ASTRO_SITE`/`
 
 ## CDN delivery mode
 
-For China-oriented delivery, set `site_meta.cdn: cn` in `_config.yml` and publish the complete built `dist/`. This self-hosts Aurora-managed static runtime assets; reachability of comment backends, giscus and user media still depends on their services.
+For China-oriented delivery, set `site_meta.cdn: cn` in `_config.yml` and publish the complete built `dist/`. This self-hosts Aurora-managed static runtime assets, enforces same-origin Markdown auto-loaded media, avatars, and self-hosted Twikoo/Waline endpoints, and disables third-party iframes and external comment backends.

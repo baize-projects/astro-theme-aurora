@@ -18,6 +18,10 @@ export function localTwikooAssets(base) {
     ['String(i.config.EMOTION_CDN||`https://owo.imaegoo.com/owo.json`)', `String(${JSON.stringify(`${prefix}owo.json`)})`],
     ['`https://cdn.jsdmirror.com/npm/@cap.js/widget`', JSON.stringify(`${prefix}cap.min.js`)],
     ['`https://cdn.jsdelivr.net/npm/prismjs@1.28.0`', JSON.stringify(`${base}_astro/prismjs/1.28.0`)],
+    [
+      '{if(e.avatar)return e.avatar;let n=t.GRAVATAR_CDN||`weavatar.com`,r=t.DEFAULT_GRAVATAR||`initials&name=${e.nick??``}`;',
+      '{try{if(e.avatar&&new URL(e.avatar,location.origin).origin===location.origin&&!/^\\/\\//.test(e.avatar))return e.avatar}catch{}return"";let n=t.GRAVATAR_CDN||`weavatar.com`,r=t.DEFAULT_GRAVATAR||`initials&name=${e.nick??``}`;',
+    ],
   ]
   for (const name of ['twikoo.min.js', 'twikoo.all.min.js']) {
     let source = readFileSync(resolve(root, 'node_modules/twikoo/dist', name), 'utf8')

@@ -36,7 +36,8 @@ function basePath(base: string): string {
 export function normalizeRoutePath(path: string): string {
   const normalized = cleanPath(path)
   const trimmed = normalized === '/' ? '/' : normalized.replace(/\/+$/, '')
-  if (trimmed === '/' || /\.html?$/i.test(trimmed)) return trimmed
+  if (trimmed === '/' || /\.(?:html|htm)$/.test(trimmed)) return trimmed
+  if (/\.html?$/i.test(trimmed)) return trimmed
   return `${trimmed}/`
 }
 
@@ -92,6 +93,15 @@ export function localizedSitePath(logicalPath: string, locale: AuroraLocale): st
   return sitePath(localePath(logicalPath, locale))
 }
 
+/** Prefixes a logical base-free static asset path with the deployment base unconditionally. */
+export function logicalAssetPath(logicalPath: string, base = currentBaseUrl()): string {
+  const { pathname, suffix } = splitUrlSuffix(logicalPath)
+  const normalizedPath = `/${pathname.replace(/^\/+/, '').replace(/\/+/g, '/')}`
+  const normalizedBase = basePath(base)
+  if (normalizedBase === '/') return `${normalizedPath}${suffix}`
+  return `${normalizedBase}${normalizedPath === '/' ? '/' : normalizedPath}${suffix}`
+}
+
 export function assetPath(path: string, base = currentBaseUrl()): string {
   const { pathname, suffix } = splitUrlSuffix(path)
   const normalizedPath = `/${pathname.replace(/^\/+/, '').replace(/\/+/g, '/')}`
@@ -104,7 +114,7 @@ export function assetPath(path: string, base = currentBaseUrl()): string {
 }
 
 export function publicAssetPath(path: string, base = currentBaseUrl()): string {
-  if (!path) return assetPath('/favicon.svg', base)
+  if (!path) return logicalAssetPath('/favicon.svg', base)
   if (/^(?:[a-z][a-z\d+.-]*:|\/\/|data:|#)/i.test(path)) return path
   return assetPath(path, base)
 }
@@ -123,10 +133,10 @@ export function resolveInternalHref(href: string, locale: AuroraLocale): string 
   const clean = cleanPath(pathname)
   if (clean === '/rss.xml') {
     const segment = localeSegments[locale]
-    return `${assetPath(segment ? `/${segment}/rss.xml` : '/rss.xml')}${suffix}`
+    return `${logicalAssetPath(segment ? `/${segment}/rss.xml` : '/rss.xml')}${suffix}`
   }
   if (STATIC_FILE_EXTENSION.test(clean)) {
-    return `${assetPath(clean)}${suffix}`
+    return `${logicalAssetPath(clean)}${suffix}`
   }
   return `${localizedSitePath(clean, locale)}${suffix}`
 }

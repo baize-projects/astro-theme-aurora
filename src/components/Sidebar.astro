@@ -1,9 +1,10 @@
 ---
-import type { CollectionEntry } from 'astro:content'
-import { config, profileShapeClass } from '../lib/config'
+import { getCollection, type CollectionEntry } from 'astro:content'
+import { activeLocales, config, profileShapeClass } from '../lib/config'
 import { detectSocialIcon } from '../lib/config-schema'
 import { cachedPostWordCount, type ResolvedAuthorProfile } from '../lib/authors'
-import { publicAssetPath, tagPath } from '../lib/routing'
+import { isLocale, isPublicPost } from '../lib/content'
+import { publicAssetPath, routeManifestEntryForLocale, tagPath } from '../lib/routing'
 import { collectCategories, collectTags } from '../lib/taxonomy'
 import Icon from './Icon.astro'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
@@ -11,7 +12,7 @@ import { commentHref, demoComments, demoProfile, isDemoBuild } from '../lib/show
 import { safeExternalUrl } from '../lib/urls'
 import RecentCommentsIsland from '../islands/RecentCommentsIsland.vue'
 import TocIsland, { type TocHeading } from '../islands/TocIsland.vue'
-import { adapterFor } from '../lib/comment-adapters'
+import { adapterFor, isCommentProviderPermitted, resolvePermittedCommentEndpoint } from '../lib/comment-adapters'
 
 interface Props {
   posts: CollectionEntry<'posts'>[]
@@ -83,6 +84,28 @@ const socialLinks = showcase
       ? siteSocials
       : legacyAuthorSocials
 const profileAvatar = author.avatar || config.site.logo || '/favicon.svg'
+const recentProviderPermitted = !showcase
+  && config.comments.enabled
+  && config.comments.recentComments.enabled
+  && adapterFor(config.comments.provider).supportsRecentComments
+  && isCommentProviderPermitted(config.comments.provider, config.siteMeta.cdn)
+  && (
+    (config.comments.provider === 'twikoo' && Boolean(!config.comments.twikoo.envId || resolvePermittedCommentEndpoint(config.comments.twikoo.envId, config.siteMeta.cdn, config.site.url)))
+    || (config.comments.provider === 'waline' && Boolean(!config.comments.waline.serverUrl || resolvePermittedCommentEndpoint(config.comments.waline.serverUrl, config.siteMeta.cdn, config.site.url)))
+  )
+const recentRouteMap: Record<string, string> = {}
+if (recentProviderPermitted) {
+  const allPublicPosts = await getCollection('posts', isPublicPost)
+  for (const loc of activeLocales()) {
+    for (const postEntry of allPublicPosts.filter((entry) => isLocale(entry, loc))) {
+      const manifestEntry = routeManifestEntryForLocale(postEntry, loc)
+      const deployed = manifestEntry.canonicalUrlPath
+      for (const candidate of [manifestEntry.canonicalPath, manifestEntry.commentPath, deployed, ...manifestEntry.aliases]) {
+        if (candidate && !recentRouteMap[candidate]) recentRouteMap[candidate] = deployed
+      }
+    }
+  }
+}
 ---
 
 <aside class="sidebar" aria-label={messages.home}>
@@ -121,8 +144,8 @@ const profileAvatar = author.avatar || config.site.logo || '/favicon.svg'
     <h2 id="recent-comments-title" class="sidebar-title"><span>{messages.comments}</span><i aria-hidden="true"></i></h2>
     {showcase ? <ul class="recent-comment-list">{demoComments[locale].map((comment) => <li><img src={comment.avatar} alt="" loading="lazy" /><div><a href={commentHref(comment, locale)}>{comment.name}</a><p>{comment.text}</p><time datetime={comment.date}>{comment.date}</time></div></li>)}</ul>
       : !config.comments.enabled ? <p class="empty-state"><span aria-hidden="true"></span> {messages.noCommentsConfigured}</p>
-        : config.comments.recentComments.enabled && adapterFor(config.comments.provider).supportsRecentComments && (config.comments.provider === 'twikoo' || config.comments.provider === 'waline')
-          ? <RecentCommentsIsland client:visible provider={config.comments.provider} settings={{ twikoo: config.comments.twikoo, waline: config.comments.waline }} count={config.comments.recentComments.count} base={import.meta.env.BASE_URL} siteOrigin={config.site.url} locale={locale} cdnMode={config.siteMeta.cdn} emptyText={messages.noRecentComments} loadingText={messages.recentCommentsLoading} errorText={messages.recentCommentsLoadError} />
+        : recentProviderPermitted && (config.comments.provider === 'twikoo' || config.comments.provider === 'waline')
+          ? <RecentCommentsIsland client:visible provider={config.comments.provider} settings={{ twikoo: config.comments.twikoo, waline: config.comments.waline }} count={config.comments.recentComments.count} base={import.meta.env.BASE_URL} siteOrigin={config.site.url} locale={locale} cdnMode={config.siteMeta.cdn} routeMap={recentRouteMap} emptyText={messages.noRecentComments} loadingText={messages.recentCommentsLoading} errorText={messages.recentCommentsLoadError} />
           : <p class="empty-state"><span aria-hidden="true"></span> {messages.noRecentComments}</p>}
   </section>
 

@@ -5,7 +5,7 @@ import { legacyUid } from '../src/lib/legacy-identity.ts'
 import { categorySlug, countWords, hasMathBlocks, hasMermaidBlocks, normalizeLegacyData, sanitizeMarkdownForShare, slugify } from '../src/lib/content.ts'
 import { commentIdentity, commentIdentityAliases, normalizeCommentPath } from '../src/lib/comments.ts'
 import { legacyGitalkIdentity, legacyGitalkIdentityAliases } from '../src/lib/migration/gitalk.ts'
-import { assetPath, assertNoRouteCollisions, authorPath, localeFromPath, postAliases, postAliasesForLocale, postSlug, resolveInternalHref, resolvePostPath, routeManifestEntry, stripLocalePath } from '../src/lib/routing.ts'
+import { assetPath, assertNoRouteCollisions, authorPath, localeFromPath, localizedSitePath, logicalAssetPath, postAliases, postAliasesForLocale, postSlug, resolveInternalHref, resolvePostPath, routeManifestEntry, stripLocalePath } from '../src/lib/routing.ts'
 import { paginate, selectHomePosts } from '../src/lib/posts.ts'
 import { normalizeLocale } from '../src/lib/i18n.ts'
 import { rehypeSecurity } from '../src/lib/rehype-security.ts'
@@ -18,13 +18,15 @@ import { extractCodeDirectives, parseFenceMetadata, parseHighlightSet } from '..
 import { renderStaticMermaidSvg } from '../src/lib/mermaid-lite.ts'
 import { collectAuthors } from '../src/lib/authors.ts'
 import { civilDateParts, formatCivilDateIso } from '../src/lib/dates.ts'
-import { wrapOgTitleLines } from '../src/lib/og-card.ts'
+import { ogCardPathForPost, wrapOgTitleLines } from '../src/lib/og-card.ts'
 import { renderChatMarkdown } from '../src/lib/dia/chat-markdown.ts'
 import { resolveDiaLocale } from '../src/lib/dia/copy.ts'
 import { buildDiaSystemPrompt, parseSseDelta } from '../src/lib/dia/ai-client.ts'
 import { createDiaChatSession } from '../src/lib/dia/chat-session.ts'
 import { whaleCopy } from '../src/lib/dia/copy.ts'
-import { stepSearchSelection } from '../src/lib/search-helpers.ts'
+import { createSearchController, stepSearchSelection } from '../src/lib/search-helpers.ts'
+import { normalizeRecentComments } from '../src/lib/recent-comments.ts'
+import { pageSlug } from '../src/lib/localized-route.ts'
 import { createDevKatexMiddleware, resolveKatexAsset } from './dev-katex-assets.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/legacy-title-hash.json', import.meta.url), 'utf8'))
@@ -643,5 +645,182 @@ rehypeSecurity({ cdnMode: 'cn' })(svgCdnImageTree)
 assert.equal(svgCdnImageTree.children[0].children[0].properties.href, undefined, 'SVG <image href> to restricted CDN must be blocked in CN mode')
 assert.equal(svgCdnImageTree.children[0].children[0].properties['xlink:href'], undefined, 'SVG <image xlink:href> to restricted CDN must be blocked in CN mode')
 assert.equal(svgCdnImageTree.children[0].children[1].properties.href, 'https://cdn.jsdelivr.net/npm/pkg', 'passive <a> link remains allowed')
+
+// Review Round 4 — P0-01: CN same-origin auto-load policy blocks ordinary third-party images/srcset/poster while allowing same-origin & passive external links
+const cnSameOriginTree = {
+  type: 'root',
+  children: [
+    { type: 'element', tagName: 'img', properties: { src: 'https://example.org/a.png', srcset: 'https://example.org/a-1x.png 1x, https://example.com/ok-2x.png 2x' }, children: [] },
+    { type: 'element', tagName: 'img', properties: { src: 'https://example.com/assets/ok.png' }, children: [] },
+    { type: 'element', tagName: 'img', properties: { src: '/local/ok.png' }, children: [] },
+    { type: 'element', tagName: 'video', properties: { poster: 'https://video.example.org/poster.jpg', src: 'https://video.example.org/clip.mp4' }, children: [] },
+    { type: 'element', tagName: 'a', properties: { href: 'https://example.org/article' }, children: [] },
+  ],
+}
+rehypeSecurity({ cdnMode: 'cn', siteOrigin: 'https://example.com' })(cnSameOriginTree)
+assert.equal(cnSameOriginTree.children[0].properties.src, undefined, 'ordinary third-party <img src> must be stripped in CN mode')
+assert.equal(cnSameOriginTree.children[0].properties.srcset, 'https://example.com/ok-2x.png 2x', 'cross-origin srcset candidates must be filtered while same-origin survives')
+assert.equal(cnSameOriginTree.children[1].properties.src, 'https://example.com/assets/ok.png', 'same-origin absolute <img src> must be preserved')
+assert.equal(cnSameOriginTree.children[2].properties.src, '/local/ok.png', 'root-relative <img src> must be preserved')
+assert.equal(cnSameOriginTree.children[3].properties.poster, undefined, 'third-party <video poster> must be stripped in CN mode')
+assert.equal(cnSameOriginTree.children[3].properties.src, undefined, 'third-party <video src> must be stripped in CN mode')
+assert.equal(cnSameOriginTree.children[4].properties.href, 'https://example.org/article', 'passive external <a href> navigation link must remain intact')
+
+// Review Round 4 — P0-05: Subdirectory posts & pages preserve business directories while stripping only leading locale folders
+const frontendIntro = { id: 'frontend/intro', data: normalizeLegacyData({ title: 'Frontend Intro', date: '2026-01-01' }) }
+const backendIntro = { id: 'backend/intro', data: normalizeLegacyData({ title: 'Backend Intro', date: '2026-01-02' }) }
+const cnFrontendIntro = { id: 'cn/frontend/intro', data: normalizeLegacyData({ title: '中文前端导论', date: '2026-01-03', lang: 'zh-CN' }) }
+const cnBackendIntro = { id: 'cn/backend/intro', data: normalizeLegacyData({ title: '中文后端导论', date: '2026-01-04', lang: 'zh-CN' }) }
+assert.equal(postSlug(frontendIntro), 'frontend/intro')
+assert.equal(postSlug(backendIntro), 'backend/intro')
+assert.equal(resolvePostPath(frontendIntro), '/post/frontend/intro/')
+assert.equal(resolvePostPath(backendIntro), '/post/backend/intro/')
+assert.equal(resolvePostPath(cnFrontendIntro, { locale: 'zh-CN' }), '/cn/post/frontend/intro/')
+assert.equal(resolvePostPath(cnBackendIntro, { locale: 'zh-CN' }), '/cn/post/backend/intro/')
+assert.doesNotThrow(() => assertNoRouteCollisions([frontendIntro, backendIntro], 'en'))
+assert.doesNotThrow(() => assertNoRouteCollisions([cnFrontendIntro, cnBackendIntro], 'zh-CN'))
+assert.equal(pageSlug({ id: 'docs/intro', data: normalizeLegacyData({ title: 'Docs Intro', date: '2026-01-01' }, 'page') }), 'docs/intro')
+assert.equal(pageSlug({ id: 'cn/docs/intro', data: normalizeLegacyData({ title: '中文文档导论', date: '2026-01-01', lang: 'zh-CN' }, 'page') }), 'docs/intro')
+
+// Review Round 4 — P1-01 & P1-02: logicalAssetPath + overlapping bases (/post/, /cn/, /page/, /_astro/, /og/) across all pipeline modules
+assert.equal(logicalAssetPath('/rss.xml', '/cn/'), '/cn/rss.xml')
+assert.equal(logicalAssetPath('/cn/rss.xml', '/cn/'), '/cn/cn/rss.xml')
+assert.equal(logicalAssetPath('/tw/rss.xml', '/tw/'), '/tw/tw/rss.xml')
+assert.equal(logicalAssetPath('/_astro/katex/katex.min.css', '/_astro/'), '/_astro/_astro/katex/katex.min.css')
+assert.equal(logicalAssetPath('/og/frontend/intro.svg', '/og/'), '/og/og/frontend/intro.svg')
+
+{
+  const savedBase = process.env.ASTRO_BASE
+  try {
+    for (const [overlapBase, logicalLink, expectedDeployed] of [
+      ['/post/', '/post/a/', '/post/post/a/'],
+      ['/cn/', '/cn/post/a/', '/cn/cn/post/a/'],
+      ['/page/', '/page/faq/', '/page/page/faq/'],
+    ]) {
+      process.env.ASTRO_BASE = overlapBase
+      const targetLocale = logicalLink.startsWith('/cn/') ? 'zh-CN' : 'en'
+      assert.equal(localizedSitePath(logicalLink, targetLocale), expectedDeployed)
+
+      const mdNode = { type: 'root', children: [{ type: 'link', url: logicalLink }] }
+      remarkAurora({ base: overlapBase })(mdNode)
+      assert.equal(mdNode.children[0].url, expectedDeployed)
+
+      const hastNode = { type: 'root', children: [{ type: 'element', tagName: 'a', properties: { href: logicalLink }, children: [] }] }
+      rehypeBasePath({ base: overlapBase })(hastNode)
+      assert.equal(hastNode.children[0].properties.href, expectedDeployed)
+
+      assert.equal(
+        sanitizeMarkdownForShare(`[Read](${logicalLink})`, { origin: 'https://example.com', baseUrl: overlapBase }),
+        `[Read](https://example.com${expectedDeployed})`,
+      )
+      assert.equal(
+        normalizeRecentComments([{ url: logicalLink, comment: 'hi' }], overlapBase, 'https://example.com')[0].href,
+        expectedDeployed,
+      )
+    }
+    process.env.ASTRO_BASE = '/cn/'
+    assert.equal(resolveInternalHref('/rss.xml', 'en'), '/cn/rss.xml')
+    assert.equal(resolveInternalHref('/rss.xml', 'zh-CN'), '/cn/cn/rss.xml')
+  } finally {
+    if (savedBase === undefined) delete process.env.ASTRO_BASE
+    else process.env.ASTRO_BASE = savedBase
+  }
+}
+
+// Review Round 4 — P1-03: Explicit punctuation slugs (C, C#, C++) never lose '#' fragment, never collide, and stay consistent with OG card paths
+const postLangC = { id: 'lang-c', data: normalizeLegacyData({ title: 'C Programming', date: '2026-01-01', slug: 'C' }) }
+const postLangCSharp = { id: 'lang-cs', data: normalizeLegacyData({ title: 'C Sharp Programming', date: '2026-01-02', slug: 'C#' }) }
+const postLangCpp = { id: 'lang-cpp', data: normalizeLegacyData({ title: 'C++ Programming', date: '2026-01-03', slug: 'C++' }) }
+assert.equal(resolvePostPath(postLangC), '/post/C/')
+assert.equal(resolvePostPath(postLangCSharp), '/post/C-sharp/')
+assert.equal(resolvePostPath(postLangCpp), '/post/C-plus-plus/')
+assert.equal(ogCardPathForPost(postLangC, 'en'), '/og/C.svg')
+assert.equal(ogCardPathForPost(postLangCSharp, 'en'), '/og/C-sharp.svg')
+assert.equal(ogCardPathForPost(postLangCpp, 'en'), '/og/C-plus-plus.svg')
+assert.equal(postLangCSharp.data.legacyUid, legacyUid('C Sharp Programming'), 'legacyUid must remain title-derived and unaffected by slug normalization')
+assert.doesNotThrow(() => assertNoRouteCollisions([postLangC, postLangCSharp, postLangCpp], 'en'))
+
+// Review Round 4 — P1-04: .htm preserved verbatim, .html preserved, uppercase .HTML/.HTM rejected upfront with migration guidance
+const htmPost = { id: 'htm-entry', data: normalizeLegacyData({ title: 'Legacy HTM', date: '2026-01-01', permalink: '/old/a.htm' }) }
+assert.equal(resolvePostPath(htmPost), '/old/a/')
+assert.ok(postAliases(htmPost).includes('/old/a.htm'), 'original .htm permalink must be preserved as .htm alias without rewriting to .html')
+assert.equal(routeManifestEntry(htmPost).commentPath, '/old/a.htm')
+assert.doesNotThrow(() => assertNoRouteCollisions([htmPost], 'en'))
+assert.throws(
+  () => normalizeLegacyData({ title: 'Upper HTML', date: '2026-01-01', legacyPermalinks: ['/old/b.HTML'] }),
+  /Invalid uppercase HTML permalink extension.*\/old\/b\.html/i,
+)
+assert.throws(
+  () => assertNoRouteCollisions([routePost('upper-direct', { legacyPermalinks: ['/old/b.HTML'] })], 'en'),
+  /Invalid uppercase HTML permalink extension.*\/old\/b\.html/i,
+)
+
+// Review Round 4 — P1-05: Search async loading invalidates stale selection and ignores Enter / IME composition mid-flight
+{
+  const state = {
+    query: { value: 'Astro' },
+    results: { value: [] },
+    selectedIndex: { value: -1 },
+    loading: { value: false },
+    error: { value: '' },
+  }
+  const navigations = []
+  let resolveSecondSearch
+  const controller = createSearchController({
+    state,
+    runQuery: (term) => {
+      if (term === 'Astro') {
+        return Promise.resolve([{ url: '/post/astro/', title: 'Astro', excerpt: 'Astro' }])
+      }
+      return new Promise((resolve) => {
+        resolveSecondSearch = resolve
+      })
+    },
+    getUnavailableMessage: () => 'Search unavailable',
+    onNavigate: (target, term) => {
+      navigations.push({ url: target.url, term })
+    },
+  })
+
+  await controller.search()
+  assert.equal(state.results.value.length, 1)
+  assert.equal(state.selectedIndex.value, 0)
+
+  // Start second query ('Vue') and press Enter before its Promise resolves
+  state.query.value = 'Vue'
+  const pendingVue = controller.search()
+  assert.equal(state.loading.value, true)
+  assert.deepEqual(state.results.value, [], 'stale results must clear immediately when new search starts')
+  assert.equal(state.selectedIndex.value, -1, 'stale selectedIndex must reset immediately when new search starts')
+
+  let prevented = false
+  const handledDuringLoad = controller.handleKeydown({
+    key: 'Enter',
+    isComposing: false,
+    preventDefault: () => { prevented = true },
+  })
+  assert.equal(handledDuringLoad, false)
+  assert.equal(prevented, false)
+  assert.deepEqual(navigations, [], 'Enter during in-flight search must never navigate to previous query result')
+
+  resolveSecondSearch([{ url: '/post/vue/', title: 'Vue', excerpt: 'Vue' }])
+  await pendingVue
+  assert.equal(state.loading.value, false)
+  assert.equal(state.selectedIndex.value, 0)
+
+  // IME composition Enter must also be ignored
+  assert.equal(
+    controller.handleKeydown({ key: 'Enter', isComposing: true, preventDefault: () => {} }),
+    false,
+    'IME composition Enter must not trigger result navigation',
+  )
+
+  // Normal Enter after second query completes navigates to Vue
+  assert.equal(
+    controller.handleKeydown({ key: 'Enter', isComposing: false, preventDefault: () => { prevented = true } }),
+    true,
+  )
+  assert.deepEqual(navigations, [{ url: '/post/vue/', term: 'Vue' }])
+}
 
 console.log(`Verified ${fixture.length} legacy title-hash cases and provider identity modes`)

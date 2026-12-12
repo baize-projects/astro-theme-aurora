@@ -8,10 +8,14 @@ interface HElement {
 
 interface RehypeOptions { base?: string }
 
-function needsBasePrefix(path: string, base: string): boolean {
+function isLogicalRootRelativeUrl(path: string, base: string): boolean {
   if (!base) return false
-  if (!path.startsWith('/') || path.startsWith('//')) return false
-  return path !== base && !path.startsWith(`${base}/`)
+  return path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\')
+}
+
+function prefixLogicalUrl(path: string, base: string): string {
+  if (!isLogicalRootRelativeUrl(path, base)) return path
+  return `${base}${path === '/' ? '/' : path}`
 }
 
 export function rewriteSrcset(raw: string, base: string): string {
@@ -35,7 +39,7 @@ export function rewriteSrcset(raw: string, base: string): string {
         rest = descMatch[2] ?? ''
       }
     }
-    const rewrittenUrl = needsBasePrefix(url, base) ? `${base}${url}` : url
+    const rewrittenUrl = prefixLogicalUrl(url, base)
     candidates.push(descriptor ? `${rewrittenUrl} ${descriptor}` : rewrittenUrl)
   }
   return candidates.length > 0 ? candidates.join(', ') : raw
@@ -44,8 +48,8 @@ export function rewriteSrcset(raw: string, base: string): string {
 function prefixRawAssetUrls(value: string, base: string): string {
   if (!base) return value
   const withSingleAttrs = value.replace(/(\b(?:href|src|poster)\s*=\s*["'])(\/[^"']*)/gi, (match, prefix: string, path: string) => {
-    if (!needsBasePrefix(path, base)) return match
-    return `${prefix}${base}${path}`
+    if (!isLogicalRootRelativeUrl(path, base)) return match
+    return `${prefix}${prefixLogicalUrl(path, base)}`
   })
   return withSingleAttrs.replace(/(\b(?:srcset|imagesrcset)\s*=\s*)(["'])([^"']*)\2/gi, (_match, prefix: string, quote: string, candidates: string) => {
     return `${prefix}${quote}${rewriteSrcset(candidates, base)}${quote}`
@@ -58,7 +62,9 @@ function visit(nodes: HElement[], base: string): void {
     if (node.type === 'element' && node.properties) {
       for (const key of ['href', 'src', 'poster']) {
         const value = node.properties[key]
-        if (typeof value === 'string' && needsBasePrefix(value, base)) node.properties[key] = `${base}${value}`
+        if (typeof value === 'string' && isLogicalRootRelativeUrl(value, base)) {
+          node.properties[key] = prefixLogicalUrl(value, base)
+        }
       }
       for (const key of ['srcSet', 'srcset', 'imageSrcSet', 'imagesrcset']) {
         const value = node.properties[key]

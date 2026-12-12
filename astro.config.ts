@@ -34,8 +34,8 @@ export default defineConfig({
     }],
   },
   markdown: {
-    remarkPlugins: [remarkGfm, remarkMath, [remarkAurora as RemarkPluginFunction, { base: config.site.base }]],
-    rehypePlugins: [rehypeRaw, [rehypeSecurity, { cdnMode: config.siteMeta.cdn }], rehypeKatex, [rehypeBasePath, { base: config.site.base }], rehypeCodeMeta],
+    remarkPlugins: [remarkGfm, remarkMath, remarkAurora as RemarkPluginFunction],
+    rehypePlugins: [rehypeRaw, [rehypeSecurity, { cdnMode: config.siteMeta.cdn, siteOrigin: config.site.url }], rehypeKatex, [rehypeBasePath, { base: config.site.base }], rehypeCodeMeta],
     syntaxHighlight: 'shiki',
     shikiConfig: {
       themes: {

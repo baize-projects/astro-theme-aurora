@@ -1,8 +1,59 @@
-import type { z } from 'zod'
+import { z } from 'zod'
+import { resolvePermittedCommentEndpoint } from '../cn-policy.ts'
 import type { locale } from './primitives.ts'
 import { commentsSchema, inputSchema, themeSchema } from './sections.ts'
 
-export const AuroraConfigSchema = inputSchema.transform((value) => ({
+export const AuroraConfigSchema = inputSchema.superRefine((value, context) => {
+  if (value.site_meta.cdn !== 'cn') return
+  const siteOrigin = value.site.url
+  const provider = value.comments.provider
+
+  if (provider === 'giscus' || provider === 'valine') {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['comments', 'provider'],
+      message: `${provider} is unavailable when site_meta.cdn is cn because it requires third-party external services`,
+    })
+  }
+
+  if (provider === 'waline') {
+    if (!resolvePermittedCommentEndpoint(value.comments.waline.server_url, 'cn', siteOrigin)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['comments', 'waline', 'server_url'],
+        message: 'must be a same-origin URL matching site.url (or a site-relative /... path) when site_meta.cdn is cn',
+      })
+    }
+  } else if (
+    value.comments.waline.server_url
+    && !resolvePermittedCommentEndpoint(value.comments.waline.server_url, 'cn', siteOrigin)
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['comments', 'waline', 'server_url'],
+      message: 'must be same-origin with site.url when site_meta.cdn is cn',
+    })
+  }
+
+  if (provider === 'twikoo') {
+    if (!resolvePermittedCommentEndpoint(value.comments.twikoo.env_id, 'cn', siteOrigin)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['comments', 'twikoo', 'env_id'],
+        message: 'must be a same-origin self-hosted URL matching site.url (or a site-relative /... path) when site_meta.cdn is cn',
+      })
+    }
+  } else if (
+    value.comments.twikoo.env_id
+    && !resolvePermittedCommentEndpoint(value.comments.twikoo.env_id, 'cn', siteOrigin)
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['comments', 'twikoo', 'env_id'],
+      message: 'must be same-origin with site.url when site_meta.cdn is cn',
+    })
+  }
+}).transform((value) => ({
   siteMeta: { cdn: value.site_meta.cdn },
   site: {
     title: value.site.title,

@@ -28,7 +28,7 @@
   "packageManager": "pnpm@11.19.0",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro check && astro build && node scripts/copy-prism-assets.mjs && node scripts/copy-comment-assets.mjs && pagefind --site dist",
+    "build": "astro check && astro build && node scripts/copy-prism-assets.mjs && pagefind --site dist && node scripts/copy-comment-assets.mjs && node scripts/verify-distribution-inventory.mjs --require-complete",
     "demo:build": "node scripts/build-demo.mjs",
     "docs:dev": "vitepress dev docs-site",
     "docs:build": "vitepress build docs-site",

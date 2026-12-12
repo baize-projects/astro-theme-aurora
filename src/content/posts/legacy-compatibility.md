@@ -8,6 +8,8 @@ tags: migration
 categories: [Aurora, compatibility]
 legacyUid: legacy-fixture-uid-001
 permalink: /legacy/custom-route/
+legacyPermalinks:
+  - /legacy/old-entry.htm
 cover: /fixtures/aurora-placeholder.svg
 description: "覆盖历史 Aurora frontmatter 的中文兼容 fixture。"
 excerpt: "这篇文章验证中文标题、emoji、自定义 permalink、评论 identity 和旧字段归一化。"

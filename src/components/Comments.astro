@@ -1,5 +1,6 @@
 ---
 import CommentIsland from '../islands/CommentIsland.vue'
+import { isCommentProviderPermitted, resolvePermittedCommentEndpoint } from '../lib/comment-adapters'
 import type { CommentProvider } from '../lib/comments'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { config } from '../lib/config'
@@ -10,8 +11,14 @@ const settings = provider === 'giscus' ? config.comments.giscus
     : provider === 'valine' ? config.comments.valine
     : provider === 'twikoo' ? config.comments.twikoo
       : provider === 'waline' ? config.comments.waline : undefined
+const endpointAllowed = provider === 'twikoo'
+  ? Boolean(!config.comments.twikoo.envId || resolvePermittedCommentEndpoint(config.comments.twikoo.envId, config.siteMeta.cdn, config.site.url))
+  : provider === 'waline'
+    ? Boolean(!config.comments.waline.serverUrl || resolvePermittedCommentEndpoint(config.comments.waline.serverUrl, config.siteMeta.cdn, config.site.url))
+    : true
+const canRenderComments = enabled && provider !== 'none' && Boolean(settings) && isCommentProviderPermitted(provider, config.siteMeta.cdn) && endpointAllowed
 ---
-{enabled && provider !== 'none' && settings && (
+{canRenderComments && settings && (
   <section class="comments" id="comments" data-dia="jump-to-comment" data-provider={provider} data-legacy-uid={legacyUid} data-canonical-path={canonicalPath} data-legacy-path={commentPath}>
     <h2>{messages.comments}</h2>
     <noscript><p class="comment-status">{messages.commentsRequireJavaScript}</p></noscript>
@@ -24,6 +31,7 @@ const settings = provider === 'giscus' ? config.comments.giscus
       title={title}
       locale={locale}
       cdnMode={config.siteMeta.cdn}
+      siteOrigin={config.site.url}
       settings={settings}
       labels={{ loading: messages.commentLoading, setupMissing: messages.commentSetupMissing, loadError: messages.commentLoadError }}
     />

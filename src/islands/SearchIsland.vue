@@ -5,10 +5,10 @@ import { queryPagefind, type SearchResultItem } from '../lib/search-client'
 import {
   clearStoredRecentSearches,
   createBodyScrollLock,
+  createSearchController,
   prependRecentSearch,
   readRecentSearches,
   removeRecentSearchTerm,
-  stepSearchSelection,
   trapDialogTabFocus,
 } from '../lib/search-helpers'
 import SearchPanelBody from './SearchPanelBody.vue'
@@ -34,13 +34,23 @@ const recentSearches = ref<string[]>([])
 const loading = ref(false)
 const error = ref('')
 const scrollLock = createBodyScrollLock()
-let searchId = 0
 let openerElement: HTMLElement | null = null
 
 function loadRecentSearches() { recentSearches.value = readRecentSearches() }
 function saveRecentSearch(term: string) { if (term.trim()) recentSearches.value = prependRecentSearch(recentSearches.value, term) }
 function removeRecentSearch(term: string) { recentSearches.value = removeRecentSearchTerm(recentSearches.value, term) }
 function clearRecentSearches() { recentSearches.value = []; clearStoredRecentSearches() }
+
+const searchController = createSearchController<SearchResultItem>({
+  state: { query, results, selectedIndex, loading, error },
+  runQuery: (value) => queryPagefind(props.base, props.locale, value, 10),
+  getUnavailableMessage: () => props.messages.searchUnavailable,
+  onNavigate: (target, term) => {
+    saveRecentSearch(term)
+    closeSearch(false)
+    window.location.href = target.url
+  },
+})
 
 async function openSearch() {
   openerElement = document.activeElement instanceof HTMLElement ? document.activeElement : (triggerRef.value ?? null)
@@ -82,12 +92,7 @@ function onDialogKeydown(event: KeyboardEvent) {
 }
 
 function clearSearch() {
-  searchId += 1
-  query.value = ''
-  results.value = []
-  selectedIndex.value = -1
-  error.value = ''
-  loading.value = false
+  searchController.clear()
   panelRef.value?.focusInput()
 }
 
@@ -104,20 +109,7 @@ function onResultClick() {
 }
 
 function onInputKeydown(event: KeyboardEvent) {
-  if (results.value.length === 0) return
-  if (event.key === 'ArrowDown') {
-    event.preventDefault()
-    selectedIndex.value = stepSearchSelection(selectedIndex.value, results.value.length, 1)
-  } else if (event.key === 'ArrowUp') {
-    event.preventDefault()
-    selectedIndex.value = stepSearchSelection(selectedIndex.value, results.value.length, -1)
-  } else if (event.key === 'Enter' && selectedIndex.value >= 0 && results.value[selectedIndex.value]) {
-    event.preventDefault()
-    const target = results.value[selectedIndex.value]
-    saveRecentSearch(query.value)
-    closeSearch(false)
-    window.location.href = target.url
-  }
+  searchController.handleKeydown(event)
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
@@ -148,30 +140,7 @@ onBeforeUnmount(() => {
 })
 
 async function search() {
-  const value = query.value.trim()
-  const currentSearchId = ++searchId
-  if (!value) {
-    results.value = []
-    selectedIndex.value = -1
-    error.value = ''
-    loading.value = false
-    return
-  }
-  loading.value = true
-  error.value = ''
-  try {
-    const nextResults = await queryPagefind(props.base, props.locale, value, 10)
-    if (currentSearchId !== searchId) return
-    results.value = nextResults
-    selectedIndex.value = nextResults.length > 0 ? 0 : -1
-  } catch {
-    if (currentSearchId !== searchId) return
-    error.value = props.messages.searchUnavailable
-    results.value = []
-    selectedIndex.value = -1
-  } finally {
-    if (currentSearchId === searchId) loading.value = false
-  }
+  await searchController.search()
 }
 </script>
 

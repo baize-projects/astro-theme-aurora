@@ -38,6 +38,37 @@ try {
   assert.equal(cnReaction.comments.waline.reaction, false)
   assert.match(reactionWarnings.join(' '), /reaction: true is unavailable.*cdn: cn/i)
   assert.equal(load('site_meta:\n  cdn: en\ncomments:\n  waline:\n    reaction: true\n').comments.waline.reaction, true)
+  // P0-02: CN mode enforces same-origin self-hosted comment backends and rejects giscus/Valine/CloudBase/cross-origin APIs
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: giscus\n  giscus:\n    repo: example/comments\n    repo_id: R_test\n    category: General\n    category_id: DIC_test\n'),
+    /comments\.provider: giscus is unavailable when site_meta\.cdn is cn/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: valine\n  valine:\n    app_id: app\n    app_key: key\n'),
+    /comments\.provider: valine is unavailable when site_meta\.cdn is cn/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: waline\n  waline:\n    server_url: https://waline.example\n'),
+    /comments\.waline\.server_url: must be a same-origin URL/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: none\n  waline:\n    server_url: https://waline.example\n', { PUBLIC_COMMENT_PROVIDER: 'waline' }),
+    /comments\.waline\.server_url/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: twikoo\n  twikoo:\n    env_id: preflight-cloudbase-env\n'),
+    /comments\.twikoo\.env_id: must be a same-origin self-hosted URL/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: twikoo\n  twikoo:\n    env_id: https://twikoo.example\n'),
+    /comments\.twikoo\.env_id: must be a same-origin self-hosted URL/,
+  )
+  const cnSameOriginWaline = load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: waline\n  waline:\n    server_url: https://example.com/api/waline\n')
+  assert.equal(cnSameOriginWaline.comments.provider, 'waline')
+  assert.equal(cnSameOriginWaline.comments.waline.serverUrl, 'https://example.com/api/waline')
+  const cnRelativeTwikoo = load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: twikoo\n  twikoo:\n    env_id: /api/twikoo\n')
+  assert.equal(cnRelativeTwikoo.comments.provider, 'twikoo')
+  assert.equal(cnRelativeTwikoo.comments.twikoo.envId, '/api/twikoo')
   for (const bad of ['auto', 'zh-CN', 'true', 'false', '42', 'null', '[]', '{}', '""']) throwsWith(() => load(`site_meta:\n  cdn: ${bad}\n`), /site_meta\.cdn/)
   throwsWith(() => load('site_meta:\n  cdn: cn\n  unknown: value\n'), /site_meta: unknown key: unknown/)
   const migrated = load('site_meta:\n  cdn: cn\n  description: Legacy description\n  keywords: one, two\n')

@@ -6,6 +6,6 @@ site_meta:
 comments:
   provider: none
   twikoo:
-    env_id: https://twikoo.example
+    env_id: /_preflight/twikoo
   waline:
-    server_url: https://waline.example
+    server_url: /_preflight/waline
