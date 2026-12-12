@@ -29,16 +29,84 @@ export const config: AuroraConfig = isDemoBuild
     }) as AuroraConfig
   : loadedConfig
 
-const routeKeys = ['home', 'tags', 'categories', 'archives', 'about', 'links'] as const
+export interface ResolvedMenuChild {
+  label: string
+  href: string
+  external: boolean
+}
+
+export interface ResolvedMenuItem {
+  label: string
+  href: string
+  external: boolean
+  children: ResolvedMenuChild[]
+}
+
+const routeKeys = ['home', 'tags', 'categories', 'archives', 'about', 'links', 'moments'] as const
 const paths = {
-  home: '/', tags: '/tags/', categories: '/categories/', archives: '/archives/', about: '/about/', links: '/links/',
+  home: '/', tags: '/tags/', categories: '/categories/', archives: '/archives/', about: '/about/', links: '/links/', moments: '/moments/',
 } as const
 
-export function menuFor(locale: AuroraLocale) {
+export function resolveLocalizedLabel(
+  label: string | { readonly en: string; readonly 'zh-CN'?: string; readonly 'zh-TW'?: string },
+  locale: AuroraLocale,
+): string {
+  if (typeof label === 'string') return label
+  return label[locale] || (locale === 'zh-TW' ? label['zh-CN'] : undefined) || label.en
+}
+
+function resolveNavHref(href: string, locale: AuroraLocale, explicitExternal?: boolean): { href: string; external: boolean } {
+  if (!href) return { href: '', external: false }
+  const isExternal = explicitExternal ?? /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)
+  if (isExternal) return { href, external: true }
+  return { href: localizedSitePath(href, locale), external: false }
+}
+
+export function menuFor(locale: AuroraLocale): ResolvedMenuItem[] {
   const labels = messagesFor(locale)
-  return routeKeys.flatMap((key) => config.menu[key]
-    ? [{ label: labels[key], href: localizedSitePath(paths[key], locale) }]
+  const builtins: ResolvedMenuItem[] = routeKeys.flatMap((key) => config.menu[key]
+    ? [{ label: labels[key], href: localizedSitePath(paths[key], locale), external: false, children: [] }]
     : [])
+  const custom: ResolvedMenuItem[] = config.menu.custom.map((item) => {
+    const resolved = resolveNavHref(item.href, locale, item.external)
+    const children: ResolvedMenuChild[] = item.children.map((child) => {
+      const childResolved = resolveNavHref(child.href, locale, child.external)
+      return {
+        label: resolveLocalizedLabel(child.label, locale),
+        href: childResolved.href,
+        external: childResolved.external,
+      }
+    })
+    return {
+      label: resolveLocalizedLabel(item.label, locale),
+      href: resolved.href,
+      external: resolved.external,
+      children,
+    }
+  })
+  return [...builtins, ...custom]
+}
+
+export function footerLinksFor(locale: AuroraLocale) {
+  return config.footerLinks.map((column) => ({
+    title: resolveLocalizedLabel(column.title, locale),
+    links: column.links.map((item) => {
+      const resolved = resolveNavHref(item.href, locale, item.external)
+      return {
+        label: resolveLocalizedLabel(item.label, locale),
+        href: resolved.href,
+        external: resolved.external,
+      }
+    }),
+  }))
+}
+
+export function activeLocales(): AuroraLocale[] {
+  return [...config.i18n.locales]
+}
+
+export function nonDefaultLocales(): Exclude<AuroraLocale, 'en'>[] {
+  return config.i18n.locales.filter((item): item is Exclude<AuroraLocale, 'en'> => item !== 'en')
 }
 
 export function profileShapeClass(): string {

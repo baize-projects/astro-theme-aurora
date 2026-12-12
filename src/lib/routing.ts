@@ -1,9 +1,4 @@
-export type {
-  PostEntry,
-  RouteManifestEntry,
-  RouteMode,
-  RouteOptions,
-} from './routing/types.ts'
+export type { PostEntry, RouteManifestEntry, RouteMode, RouteOptions } from './routing/types.ts'
 export {
   assetPath,
   localeFromPath,
@@ -28,6 +23,7 @@ export {
 } from './routing/posts.ts'
 export {
   archivePath,
+  authorPath,
   categoryPath,
   customPagePath,
   pagePath,

@@ -37,12 +37,17 @@ export function sitePath(path: string): string { return withBase(path) }
 
 export function localeFromPath(path: string): AuroraLocale {
   const normalized = withoutBase(path)
-  return normalized === '/cn/' || normalized.startsWith('/cn/') ? 'zh-CN' : defaultLocale
+  if (normalized === '/cn/' || normalized.startsWith('/cn/')) return 'zh-CN'
+  if (normalized === '/tw/' || normalized.startsWith('/tw/')) return 'zh-TW'
+  return defaultLocale
 }
 
 export function stripLocalePath(path: string): string {
   const normalized = normalizeRoutePath(withoutBase(path))
-  return normalized === '/cn/' ? '/' : normalized.startsWith('/cn/') ? normalizeRoutePath(normalized.slice('/cn'.length)) : normalized
+  if (normalized === '/cn/' || normalized === '/tw/') return '/'
+  if (normalized.startsWith('/cn/')) return normalizeRoutePath(normalized.slice('/cn'.length))
+  if (normalized.startsWith('/tw/')) return normalizeRoutePath(normalized.slice('/tw'.length))
+  return normalized
 }
 
 export function localePath(path: string, locale: AuroraLocale): string {

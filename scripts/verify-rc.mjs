@@ -2,15 +2,18 @@ import { readFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { legacyUid } from '../src/lib/legacy-identity.ts'
-import { categorySlug, countWords, normalizeLegacyData, slugify } from '../src/lib/content.ts'
+import { categorySlug, countWords, normalizeLegacyData, sanitizeMarkdownForShare, slugify } from '../src/lib/content.ts'
 import { commentIdentity, commentIdentityAliases, normalizeCommentPath } from '../src/lib/comments.ts'
 import { legacyGitalkIdentity, legacyGitalkIdentityAliases } from '../src/lib/migration/gitalk.ts'
-import { assertNoRouteCollisions, postSlug } from '../src/lib/routing.ts'
+import { assertNoRouteCollisions, authorPath, localeFromPath, postSlug, stripLocalePath } from '../src/lib/routing.ts'
 import { paginate, selectHomePosts } from '../src/lib/posts.ts'
 import { normalizeLocale } from '../src/lib/i18n.ts'
 import { rehypeSecurity } from '../src/lib/rehype-security.ts'
 import { rehypeBasePath } from '../src/lib/rehype-base-path.ts'
 import { remarkAurora } from '../src/lib/remark-aurora.ts'
+import { collectSeriesPosts } from '../src/lib/series.ts'
+import { recommendRelatedPosts } from '../src/lib/related-posts.ts'
+import { generateQrMatrix, renderQrSvg } from '../src/lib/qrcode.ts'
 
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/legacy-title-hash.json', import.meta.url), 'utf8'))
 for (const item of fixture) {
@@ -53,6 +56,11 @@ assert.equal(slugify('CI/CD'), 'ci-cd')
 assert.equal(categorySlug('engineering/frontend'), 'engineering/frontend')
 assert.equal(normalizeLocale('zh'), 'zh-CN')
 assert.equal(normalizeLocale('zh_CN'), 'zh-CN')
+assert.equal(normalizeLocale('zh-TW'), 'zh-TW')
+assert.equal(normalizeLocale('zh_Hant'), 'zh-TW')
+assert.equal(localeFromPath('/tw/post/hello/'), 'zh-TW')
+assert.equal(stripLocalePath('/tw/post/hello/'), '/post/hello/')
+assert.equal(authorPath('TriDiamond', 'zh-TW'), '/tw/authors/tridiamond/')
 assert.equal(countWords(''), 0)
 assert.equal(countWords('中文段落测试 Aurora 3'), 8)
 assert.equal(postSlug(routePost('release-3.0.1', { slug: undefined })), 'release-3.0.1')
@@ -89,6 +97,29 @@ const markdownTree = {
         { type: 'text', value: ' nodes\n:::' },
       ],
     },
+    {
+      type: 'paragraph',
+      children: [
+        { type: 'text', value: ':::details Click me\nHidden content\n:::' },
+      ],
+    },
+    {
+      type: 'blockquote',
+      children: [
+        { type: 'paragraph', children: [{ type: 'text', value: '[!NOTE]\nAlert content' }] },
+      ],
+    },
+    {
+      type: 'code',
+      lang: 'mermaid',
+      value: 'flowchart LR\n  A-->B',
+    },
+    {
+      type: 'paragraph',
+      children: [
+        { type: 'text', value: ':::youtube dQw4w9WgXcQ Demo video :::' },
+      ],
+    },
   ],
 }
 remarkAurora({ base: '/blog/' })(markdownTree)
@@ -96,6 +127,31 @@ assert.equal(markdownTree.children[0].url, '//cdn.example.com/banner.png')
 assert.equal(markdownTree.children[1].url, '/blog/blogging-guide/')
 assert.equal(markdownTree.children[2].type, 'blockquote')
 assert.equal(markdownTree.children[2].children[0].children.some((node) => node.type === 'strong'), true)
+assert.equal(markdownTree.children[3].data.hName, 'details')
+assert.equal(markdownTree.children[3].children[0].data.hName, 'summary')
+assert.ok(markdownTree.children[4].data.hProperties.className.includes('aurora-alert--note'))
+assert.equal(markdownTree.children[5].data.hName, 'div')
+assert.ok(markdownTree.children[5].data.hProperties.className.includes('aurora-mermaid'))
+assert.equal(markdownTree.children[6].data.hProperties['data-embed-provider'], 'youtube')
+
+const seriesPool = [
+  { id: 'part-2', data: { title: 'Part 2', date: new Date('2026-09-20'), series: 'Compiler', seriesOrder: 2, tags: ['rust', 'ast'], categories: ['compiler'] } },
+  { id: 'part-1', data: { title: 'Part 1', date: new Date('2026-09-10'), series: 'Compiler', seriesOrder: 1, tags: ['rust'], categories: ['compiler'] } },
+  { id: 'unrelated', data: { title: 'Unrelated', date: new Date('2026-09-25'), tags: ['life'], categories: ['notes'] } },
+]
+const seriesInfo = collectSeriesPosts(seriesPool, seriesPool[0])
+assert.equal(seriesInfo?.items[0].id, 'part-1')
+assert.equal(seriesInfo?.currentIndex, 1)
+assert.equal(recommendRelatedPosts(seriesPool, seriesPool[0], 1)[0].id, 'part-1')
+
+const qrMatrix = generateQrMatrix('https://example.com/post/aurora-3/')
+assert.equal(qrMatrix.length, qrMatrix[0].length)
+assert.equal(qrMatrix[0][0], true, 'QR top-left finder outer corner must be dark')
+assert.match(renderQrSvg('https://example.com/'), /<svg\b/)
+
+const cleanedMarkdown = sanitizeMarkdownForShare('# Title\n<script>alert(1)</script>\n<a href="javascript:alert(1)" onclick="alert(1)">Link</a>\n<iframe src="https://example.invalid"></iframe>')
+assert.doesNotMatch(cleanedMarkdown, /(?:javascript:|\bonclick\s*=|<iframe\b|<script\b)/i)
+assert.match(cleanedMarkdown, /# Title/)
 
 const hastTree = {
   type: 'root',

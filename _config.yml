@@ -7,7 +7,8 @@ site:
   description: A static-first multilingual blog.
   avatar: '' # Site-relative path or absolute http(s) URL.
   logo: /favicon.svg
-  language: en # en or zh-CN; both routes are built by Aurora.
+  language: en # en | zh-CN | zh-TW
+  multi_language: true # Set false to hide the header/mobile language switcher.
   started_date: '' # Optional YYYY-MM-DD; used for the footer running-day count.
   url: https://example.com # Set this to your canonical origin before deployment.
   base: / # Use /blog/theme/ when deployed below a subdirectory.
@@ -18,11 +19,12 @@ site_meta:
 
 i18n:
   default_locale: en
-  locales: [en, zh-CN] # Fixed supported locales; do not add unsupported languages.
+  locales: [en, zh-CN] # Add zh-TW to also generate /tw/ routes: [en, zh-CN, zh-TW].
 
 theme:
   feature: true
   dark_mode: true # Initial theme; visitors can still switch themes.
+  view_transitions: true # Smooth Astro ClientRouter page transitions while keeping Dia persistent.
   profile_shape: diamond # circle | diamond | rounded
   gradient:
     color_1: '#24c6dc'
@@ -36,8 +38,46 @@ menu:
   archives: true
   about: true
   links: false # Enable after adding your own entries to links below.
+  moments: false # Enable to show the Moments (/moments/) microblog entry in navigation.
+  custom: [] # Example: [{ label: { en: Projects, 'zh-CN': 项目 }, children: [{ label: GitHub, href: 'https://github.com/you' }] }]
 
+# Supported icons: github, twitter, weibo, zhihu, juejin, bilibili, csdn, qq, wechat, telegram, discord, youtube, instagram, linkedin, mastodon, rss, mail, link
 socials: [] # Example: [{ label: GitHub, href: 'https://github.com/you', icon: github }]
+
+authors: {} # Optional multi-author profiles keyed by author slug/id.
+
+article:
+  related_posts:
+    enabled: true
+    count: 3
+  outdated_notice:
+    enabled: true
+    days: 365
+  share:
+    enabled: true
+    copy_markdown: true
+    ai_summary: true
+    qrcode: true
+
+sponsor:
+  enabled: false
+  message: ''
+  methods: [] # Example: [{ name: WeChat, qr: /wechat-qr.png, color: '#07c160' }]
+
+analytics:
+  umami:
+    enabled: false
+    script_url: ''
+    website_id: ''
+  plausible:
+    enabled: false
+    script_url: ''
+    domain: ''
+  cloudflare:
+    enabled: false
+    token: ''
+
+moments: [] # Example: [{ date: '2026-12-12', mood: '✨', content: 'Hello Moments!', tags: [life] }]
 
 comments:
   provider: none # none | giscus | waline | twikoo | valine
@@ -101,11 +141,33 @@ footer:
     police_number: ''
     police_link: ''
 
+# Optional multi-column custom footer link sections.
+footer_links: []
+
+# Append author, source URL, and license notice when copying article body text.
+copy_protection:
+  enabled: false
+
+# Optional live Busuanzi visitor counters (disabled in site_meta.cdn: cn mode).
+busuanzi:
+  enabled: false
+
+# Build-time Shiki theme: github-dark | github-light | dracula | nord | one-dark-pro | monokai | vitesse-dark | catppuccin-mocha
+shiki:
+  theme: github-dark
+
+# Safe site-relative (/...) stylesheets and scripts served from public/.
+injects:
+  head_css: []
+  scripts: []
+
 # Friend links are site-owned data, never Aurora Demo fixtures.
 links: []
 
 seo:
   keywords: []
+  auto_og_image: true # Generates build-time 1200x630 Aurora SVG OG cards (/og/<slug>.svg) when cover is absent.
+  llms_txt: true # Emits /llms.txt and /llms-full.txt for AI search/citation indexing.
 
 # Markdown/GFM/KaTeX and Shiki are build-time theme capabilities and are always on.
 # RSS, sitemap.xml and robots.txt are generated automatically; there are no switches.

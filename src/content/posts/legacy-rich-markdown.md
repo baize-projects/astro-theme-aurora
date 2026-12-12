@@ -9,6 +9,8 @@ categories: engineering/frontend
 sticky: true
 published: true
 description: Markdown parity fixture with code, tables, images and inert scripts.
+series: Aurora 3 Architecture
+seriesOrder: 1
 toc: true
 ---
 
@@ -24,6 +26,8 @@ console.log(greeting);
 | Static HTML | ready |
 | Chinese search | ready |
 
+### Containers and media
+
 <figure>
   <img src="/fixtures/aurora-placeholder.svg" alt="Inline fixture image" />
   <figcaption>Images remain usable without JavaScript.</figcaption>
@@ -37,3 +41,16 @@ console.log(greeting);
 :::warning
 The legacy post-render script is intentionally not restored.
 :::
+
+:::details Collapsible implementation note
+Details containers render as native expandable disclosures without runtime Markdown parsing.
+:::
+
+> [!NOTE]
+> GitHub-style callout alerts work directly in Markdown without client JavaScript.
+
+```mermaid
+flowchart LR
+  MD["Markdown"] --> ASTRO["Astro SSG"]
+  ASTRO --> HTML["Static HTML + Pagefind"]
+```

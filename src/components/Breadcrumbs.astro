@@ -1,0 +1,32 @@
+---
+import { localizedSitePath } from '../lib/routing'
+import { messagesFor, type AuroraLocale } from '../lib/i18n'
+
+interface Crumb {
+  label: string
+  href?: string
+}
+
+interface Props {
+  items: Crumb[]
+  locale?: AuroraLocale
+}
+
+const { items, locale = 'en' } = Astro.props
+const messages = messagesFor(locale)
+const trail: Crumb[] = [{ label: messages.home, href: localizedSitePath('/', locale) }, ...items]
+---
+
+<nav class="breadcrumbs" aria-label={messages.breadcrumb}>
+  <ol>
+    {trail.map((crumb, index) => {
+      const isLast = index === trail.length - 1
+      return (
+        <li>
+          {!isLast && crumb.href ? <a href={crumb.href}>{crumb.label}</a> : <span aria-current={isLast ? 'page' : undefined}>{crumb.label}</span>}
+          {!isLast && <i class="breadcrumbs__sep" aria-hidden="true">&gt;</i>}
+        </li>
+      )
+    })}
+  </ol>
+</nav>

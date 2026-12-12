@@ -1,6 +1,6 @@
 import { legacyUid } from '../legacy-identity.ts'
 import { defaultLocale, normalizeLocale } from '../i18n.ts'
-import { KNOWN_FIELDS, type AuthorData, type NormalizedPostData } from './types.ts'
+import { KNOWN_FIELDS, type AuthorData, type NormalizedPostData, type PageNavbarItem } from './types.ts'
 import { asBoolean, asStringList, slugify } from './primitives.ts'
 
 const DEFAULT_AUTHOR_NAME = 'Aurora'
@@ -30,6 +30,17 @@ function normalizeAuthor(value: unknown): AuthorData {
     socials: author.socials && typeof author.socials === 'object' && !Array.isArray(author.socials)
       ? (author.socials as Record<string, string | Record<string, string>>) : {},
   }
+}
+
+function normalizeNavbar(value: unknown): PageNavbarItem[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return []
+    const item = entry as Record<string, unknown>
+    const label = String(item.label ?? item.name ?? item.title ?? '').trim()
+    const href = String(item.href ?? item.path ?? item.url ?? item.link ?? '').trim()
+    return label && href ? [{ label, href }] : []
+  })
 }
 
 export function resolveAuthorName(author: AuthorData, siteAuthor: string): string {
@@ -72,6 +83,14 @@ export function normalizeLegacyData(
     feature: asBoolean(raw.feature, false), pinned: asBoolean(raw.pinned ?? raw.sticky, false),
     slug: firstString(raw.slug), permalink, permalinkMode, uid, legacyUid: uid, legacyPermalinks: aliases,
     photos: asStringList(raw.photos),
+    navbar: normalizeNavbar(raw.navbar),
+    series: firstString(raw.series),
+    seriesOrder: typeof (raw.seriesOrder ?? raw.series_order) === 'number'
+      ? Number(raw.seriesOrder ?? raw.series_order)
+      : undefined,
+    outdatedNotice: raw.outdatedNotice !== undefined || raw.outdated_notice !== undefined
+      ? asBoolean(raw.outdatedNotice ?? raw.outdated_notice, true)
+      : undefined,
     toc: typeof raw.toc === 'string' || typeof raw.toc === 'boolean' ? raw.toc : false,
     comments: asBoolean(raw.comment ?? raw.comments, true), commentId: firstString(raw.commentId),
     commentPath: firstString(raw.commentPath), lang: normalizeLocale(firstString(raw.lang) || defaultLocale),

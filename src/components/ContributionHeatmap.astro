@@ -1,0 +1,80 @@
+---
+import type { CollectionEntry } from 'astro:content'
+import { messagesFor, type AuroraLocale } from '../lib/i18n'
+
+interface Props {
+  posts: CollectionEntry<'posts'>[]
+  locale?: AuroraLocale
+}
+
+const { posts, locale = 'en' } = Astro.props
+const messages = messagesFor(locale)
+
+const countsByDay = new Map<string, number>()
+let latestTimestamp = Date.now()
+for (const post of posts) {
+  const iso = post.data.date.toISOString().slice(0, 10)
+  countsByDay.set(iso, (countsByDay.get(iso) || 0) + 1)
+  if (post.data.date.getTime() > latestTimestamp) latestTimestamp = post.data.date.getTime()
+}
+
+const endDate = new Date(latestTimestamp)
+const endUtc = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate())
+// Align grid end to Saturday of that week so columns are full Sunday..Saturday weeks.
+const endDayOfWeek = new Date(endUtc).getUTCDay()
+const alignedEndUtc = endUtc + (6 - endDayOfWeek) * 86400000
+const weeksCount = 52
+const totalCells = weeksCount * 7
+const startUtc = alignedEndUtc - (totalCells - 1) * 86400000
+
+interface Cell {
+  date: string
+  count: number
+  level: 0 | 1 | 2 | 3 | 4
+}
+
+const weeks: Cell[][] = []
+let activeDaysCount = 0
+for (let w = 0; w < weeksCount; w += 1) {
+  const column: Cell[] = []
+  for (let d = 0; d < 7; d += 1) {
+    const dayUtc = startUtc + (w * 7 + d) * 86400000
+    const iso = new Date(dayUtc).toISOString().slice(0, 10)
+    const count = countsByDay.get(iso) || 0
+    if (count > 0) activeDaysCount += 1
+    const level: Cell['level'] = count === 0 ? 0 : count === 1 ? 2 : count === 2 ? 3 : 4
+    column.push({ date: iso, count, level })
+  }
+  weeks.push(column)
+}
+---
+
+<section class="heatmap-card" aria-label={messages.contributionHeatmap}>
+  <div class="heatmap-card__header">
+    <h2>{messages.contributionHeatmap}</h2>
+    <span><strong>{activeDaysCount}</strong> {messages.activeDays}</span>
+  </div>
+  <div class="heatmap-scroll">
+    <div class="heatmap-grid" role="img" aria-label={`${messages.contributionHeatmap}: ${activeDaysCount} ${messages.activeDays}`}>
+      {weeks.map((week) => (
+        <div class="heatmap-week">
+          {week.map((cell) => (
+            <span
+              class={`heatmap-cell heatmap-cell--l${cell.level}`}
+              title={`${cell.date}: ${cell.count}`}
+            ></span>
+          ))}
+        </div>
+      ))}
+    </div>
+  </div>
+  <div class="heatmap-card__legend" aria-hidden="true">
+    <span>{messages.less}</span>
+    <i class="heatmap-cell heatmap-cell--l0"></i>
+    <i class="heatmap-cell heatmap-cell--l1"></i>
+    <i class="heatmap-cell heatmap-cell--l2"></i>
+    <i class="heatmap-cell heatmap-cell--l3"></i>
+    <i class="heatmap-cell heatmap-cell--l4"></i>
+    <span>{messages.more}</span>
+  </div>
+</section>

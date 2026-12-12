@@ -14,7 +14,7 @@ const messages = messagesFor(locale)
 const authorName = resolveAuthorName(post.data.author, config.site.author)
 const authorAvatar = resolveAuthorAvatar(post.data.author, config.site.avatar, config.site.logo)
 ---
-<article class:list={['post-card', { 'post-card--feature': feature }]}>
+<article class:list={['post-card', { 'post-card--feature': feature }]} data-categories={JSON.stringify(post.data.categories)}>
   <a data-dia="article-link" class="post-card__cover" href={postPath(post, { locale })} aria-label={post.data.title}>
     <img src={publicAssetPath(cover)} alt="" loading="lazy" />
     <span class="thumbnail-screen" aria-hidden="true"></span>

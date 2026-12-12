@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import Pagination from '../../components/Pagination.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
 import { config } from '../../lib/config'
 import { archivePosts, paginate } from '../../lib/posts'
 import { isLocale, isPublicPost } from '../../lib/content'
@@ -29,6 +30,7 @@ const localeLinks = { en: archivePath(page, locale), 'zh-CN': hasChineseCounterp
 
 <BaseLayout title={`${messages.archives} ${page} · ${config.site.title}`} canonicalPath={archivePath(page, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={hasChineseCounterpart ? localeLinks : {}}>
   <section class="taxonomy-page">
+    <Breadcrumbs items={[{ label: messages.archives, href: localizedSitePath('/archives/', locale) }, { label: String(page) }]} locale={locale} />
     <p class="eyebrow">{messages.timeline}</p>
     <h1 class="page-heading">{messages.archives} <span>· {page}</span></h1>
     <div class="archive-timeline">

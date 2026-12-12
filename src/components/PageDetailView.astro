@@ -1,12 +1,18 @@
 ---
 import { render, type CollectionEntry } from 'astro:content'
 import Comments from './Comments.astro'
+import Breadcrumbs from './Breadcrumbs.astro'
+import Icon from './Icon.astro'
 import CodeCopyIsland from '../islands/CodeCopyIsland.vue'
 import LightboxIsland from '../islands/LightboxIsland.vue'
+import TocIsland from '../islands/TocIsland.vue'
+import MermaidIsland from '../islands/MermaidIsland.vue'
+import RichEmbedIsland from '../islands/RichEmbedIsland.vue'
 import { config } from '../lib/config'
-import { hasCodeBlocks } from '../lib/content'
-import { normalizeRoutePath, sitePath } from '../lib/routing'
+import { countWords, hasCodeBlocks, readingMinutes } from '../lib/content'
+import { localizedSitePath, normalizeRoutePath, sitePath, withoutBase } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
+import { safeExternalUrl } from '../lib/urls'
 
 interface Props {
   page: CollectionEntry<'pages'>
@@ -21,32 +27,87 @@ const { Content, headings } = await render(page)
 const messages = messagesFor(locale)
 const body = page.body || ''
 const hasCode = hasCodeBlocks(body)
+const hasMermaid = /```mermaid\b/i.test(body)
+const hasEmbeds = /:::[ \t]*(?:youtube|bilibili|codepen)\b/i.test(body)
 const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
+const minutes = readingMinutes(body)
+const words = countWords(body)
+const tocHeadings = page.data.toc && headings.length > 0
+  ? headings.filter((heading) => heading.depth <= 4)
+  : []
+const navbarItems = page.data.navbar.flatMap((entry) => {
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(entry.href)) {
+    const safe = safeExternalUrl(entry.href)
+    return safe ? [{ label: entry.label, href: safe, external: true }] : []
+  }
+  if (entry.href.startsWith('#')) return [{ label: entry.label, href: entry.href, external: false }]
+  if (entry.href.startsWith('/')) return [{ label: entry.label, href: localizedSitePath(entry.href, locale), external: false }]
+  return []
+})
+const hasPageRail = navbarItems.length > 0 || tocHeadings.length > 0
+const currentPath = withoutBase(Astro.url.pathname)
 const commentId = page.data.commentId || (locale === 'en' ? page.data.legacyUid : `${page.data.legacyUid}:${locale}`)
 const commentPath = normalizeRoutePath(page.data.commentPath || canonicalPath)
 ---
 
-<article class:list={['article-shell', extraClass]}>
+<article class:list={['article-shell', 'page-detail-shell', extraClass]}>
   <header class="article-header">
+    <Breadcrumbs items={[{ label: page.data.title }]} locale={locale} />
     {eyebrow && <p class="eyebrow">{eyebrow}</p>}
     <h1 class="article-title">{page.data.title}</h1>
+    <div class="page-stats-row">
+      <span><Icon name="clock" /> {minutes} {messages.minutes}</span>
+      <span><Icon name="article" /> {words} {messages.words}</span>
+    </div>
   </header>
-  {headings.length > 0 && page.data.toc && (
-    <nav class="toc-card" aria-label={messages.tableOfContents}>
-      <h2>{messages.tableOfContents}</h2>
-      <ul>{headings.map((heading) => <li><a href={`#${heading.slug}`}>{heading.text}</a></li>)}</ul>
-    </nav>
-  )}
-  {hasCode && <CodeCopyIsland client:load messages={messages} />}
-  {hasImages && <LightboxIsland client:load messages={messages} />}
-  <div class="post-html"><Content /></div>
-  <Comments
-    enabled={page.data.comments && config.comments.enabled}
-    provider={config.comments.provider}
-    legacyUid={commentId}
-    canonicalPath={sitePath(canonicalPath)}
-    commentPath={commentPath}
-    title={page.data.title}
-    locale={locale}
-  />
+
+  <div class:list={[{ 'main-grid article-main-grid': hasPageRail }]}>
+    <div class="article-column">
+      {tocHeadings.length > 0 && (
+        <div class="article-inline-toc">
+          <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="inline" />
+        </div>
+      )}
+      {hasCode && <CodeCopyIsland client:load messages={messages} />}
+      {hasMermaid && <MermaidIsland client:visible cdnMode={config.siteMeta.cdn} />}
+      {hasEmbeds && <RichEmbedIsland client:visible loadLabel={messages.loadEmbed} />}
+      {hasImages && <LightboxIsland client:load messages={messages} />}
+      <div class="post-html"><Content /></div>
+      <Comments
+        enabled={page.data.comments && config.comments.enabled}
+        provider={config.comments.provider}
+        legacyUid={commentId}
+        canonicalPath={sitePath(canonicalPath)}
+        commentPath={commentPath}
+        title={page.data.title}
+        locale={locale}
+      />
+    </div>
+    {hasPageRail && (
+      <aside class="sidebar page-subnav-sidebar" aria-label={messages.subNavigation}>
+        <div class="sidebar-sticky-group">
+          {navbarItems.length > 0 && (
+            <nav class="sidebar-box page-navbar-box" aria-label={messages.subNavigation}>
+              <h2 class="sidebar-title"><span>{messages.subNavigation}</span><i aria-hidden="true"></i></h2>
+              <ul class="page-navbar-list">
+                {navbarItems.map((item) => (
+                  <li>
+                    <a
+                      href={item.href}
+                      class:list={{ active: !item.external && !item.href.startsWith('#') && currentPath === withoutBase(item.href) }}
+                      target={item.external ? '_blank' : undefined}
+                      rel={item.external ? 'noopener noreferrer' : undefined}
+                    >{item.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+          {tocHeadings.length > 0 && (
+            <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="sidebar" />
+          )}
+        </div>
+      </aside>
+    )}
+  </div>
 </article>

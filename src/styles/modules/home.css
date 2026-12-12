@@ -1,6 +1,7 @@
 main { position: relative; width: min(calc(100% - 1.5rem), var(--max-width)); margin: 0 auto; padding: 1.5rem .75rem 5rem; }
 .feature { width: min(100%, 1310px); margin: 1rem auto 2.2rem; }
 .horizontal-article { position: relative; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); min-height: 390px; overflow: hidden; border-radius: 1rem; background: var(--background-secondary); box-shadow: var(--accent-shadow); }
+.horizontal-article.highlighted::before { display: none; }
 .horizontal-article__cover { position: relative; min-height: 100%; overflow: hidden; background: var(--background-primary-alt); }
 .horizontal-article__cover img, .post-card__cover img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 120%; object-fit: cover; }
 .horizontal-article__cover::after, .post-card__cover::after { position: absolute; z-index: 3; inset: 12% 0 0; background: var(--article-cover); content: ''; pointer-events: none; }
@@ -34,13 +35,21 @@ main { position: relative; width: min(calc(100% - 1.5rem), var(--max-width)); ma
 .section-title { position: relative; margin: 0; padding-bottom: .45rem; color: var(--text-bright); font-size: 1.4rem; }
 .section-title::after, .sidebar-title i { position: absolute; bottom: 0; left: 0; width: 3.5rem; height: .2rem; border-radius: 999px; background: var(--main-gradient); content: ''; }
 .section-link { color: var(--text-normal); font-size: .85rem; }
-.category-tabs { display: flex; align-items: center; gap: .35rem; min-height: 3.5rem; margin-bottom: 1.75rem; padding: .6rem .8rem; overflow-x: auto; border-radius: 1rem; background: var(--background-secondary); box-shadow: var(--sub-accent-shadow); scrollbar-width: thin; }
-.category-tab { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .5rem; padding: .35rem .75rem; border-radius: .45rem; color: var(--text-normal); background: var(--background-primary-alt); white-space: nowrap; font-size: .85rem; }
-.category-tab span { color: var(--text-accent); font-size: .8rem; }
+.category-tabs-shell { display: flex; align-items: flex-start; gap: .45rem; margin-bottom: 1.75rem; padding: .6rem .8rem; border-radius: 1rem; background: var(--background-secondary); box-shadow: var(--sub-accent-shadow); }
+.category-tabs { display: flex; flex: 1; min-width: 0; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.category-tabs-shell.is-collapsed .category-tabs { max-height: 2.25rem; overflow: hidden; }
+.category-tabs-enhancer { display: contents; }
+.category-tabs-toggle { display: inline-grid; place-items: center; flex: 0 0 auto; width: 2.1rem; height: 2.1rem; border: 0; border-radius: .45rem; background: var(--background-primary); color: var(--text-accent); cursor: pointer; }
+.category-tabs-toggle:hover { background: var(--main-gradient); color: #fff; }
+.category-tabs-toggle__icon { display: inline-block; font-size: .82rem; line-height: 1; transition: transform .2s ease; }
+.category-tabs-toggle__icon.expanded { transform: rotate(180deg); }
+.category-tab { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .5rem; padding: .35rem .75rem; border-radius: .45rem; color: var(--text-normal); background: var(--background-primary); white-space: nowrap; font-size: .85rem; }
+.category-tab span { color: var(--text-accent); font-size: .8rem; font-weight: 700; }
 .category-tab.active { background: var(--main-gradient); color: #fff; box-shadow: var(--accent-shadow); }
 .category-tab.active span { color: #fff; }
 .post-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem; }
 .post-card { position: relative; display: flex; min-width: 0; min-height: 100%; flex-direction: column; overflow: hidden; border-radius: 1rem; background: var(--background-secondary); box-shadow: var(--accent-shadow); transition: transform .2s ease-in-out; }
+.post-card[hidden] { display: none !important; }
 .post-card:hover { transform: scale(1.015); }
 .post-card__cover { position: relative; display: block; height: 250px; overflow: hidden; background: var(--background-primary-alt); }
 .post-card__cover img { transition: transform .35s ease; }

@@ -1,9 +1,9 @@
 ---
 import CommentIsland from '../islands/CommentIsland.vue'
 import type { CommentProvider } from '../lib/comments'
-import { messagesFor } from '../lib/i18n'
+import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { config } from '../lib/config'
-interface Props { enabled: boolean; provider: CommentProvider; legacyUid: string; canonicalPath: string; commentPath: string; title: string; locale?: 'en' | 'zh-CN' }
+interface Props { enabled: boolean; provider: CommentProvider; legacyUid: string; canonicalPath: string; commentPath: string; title: string; locale?: AuroraLocale }
 const { enabled, provider, legacyUid, canonicalPath, commentPath, title, locale = config.site.language } = Astro.props
 const messages = messagesFor(locale)
 const settings = provider === 'giscus' ? config.comments.giscus

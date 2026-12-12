@@ -1,13 +1,25 @@
 ---
+import { render, type CollectionEntry } from 'astro:content'
 import Icon from './Icon.astro'
+import Breadcrumbs from './Breadcrumbs.astro'
+import Comments from './Comments.astro'
+import FriendLinksActionsIsland from '../islands/FriendLinksActionsIsland.vue'
+import CodeCopyIsland from '../islands/CodeCopyIsland.vue'
+import LightboxIsland from '../islands/LightboxIsland.vue'
 import { demoLinks, isDemoBuild } from '../lib/showcase'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { config } from '../lib/config'
-import { publicAssetPath } from '../lib/routing'
+import { countWords, hasCodeBlocks, readingMinutes } from '../lib/content'
+import { legacyUid } from '../lib/legacy-identity'
+import { normalizeRoutePath, publicAssetPath, sitePath } from '../lib/routing'
 import { safeExternalUrl } from '../lib/urls'
 
-interface Props { locale?: AuroraLocale }
-const { locale = 'en' } = Astro.props
+interface Props {
+  locale?: AuroraLocale
+  linksPage?: CollectionEntry<'pages'>
+  canonicalPath?: string
+}
+const { locale = 'en', linksPage, canonicalPath = '/links/' } = Astro.props
 const messages = messagesFor(locale)
 const fallbackAvatar = publicAssetPath(config.site.logo || '/favicon.svg')
 const links = isDemoBuild() ? demoLinks[locale] : config.links.flatMap((link) => {
@@ -15,22 +27,102 @@ const links = isDemoBuild() ? demoLinks[locale] : config.links.flatMap((link) =>
   return url ? [{ ...link, url, avatar: link.avatar ? publicAssetPath(link.avatar) : fallbackAvatar }] : []
 })
 const groups = [...new Set(links.map((link) => link.category))]
+const renderedPage = linksPage ? await render(linksPage) : undefined
+const PageContent = renderedPage?.Content
+const pageBody = linksPage?.body || ''
+const hasCode = linksPage ? hasCodeBlocks(pageBody) : false
+const hasImages = linksPage ? /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(pageBody) : false
+const showComments = Boolean((linksPage?.data.comments ?? true) && config.comments.enabled)
+const defaultLinksUid = legacyUid('Links', 'page')
+const commentId = linksPage?.data.commentId || (locale === 'en' ? (linksPage?.data.legacyUid || defaultLinksUid) : `${linksPage?.data.legacyUid || defaultLinksUid}:${locale}`)
+const commentPath = normalizeRoutePath(linksPage?.data.commentPath || canonicalPath)
 ---
 <section class="links-page" aria-labelledby="links-title">
   <header class="links-page__intro">
+    <Breadcrumbs items={[{ label: messages.links }]} locale={locale} />
     <p class="eyebrow">Aurora / {messages.friends}</p>
     <h1 id="links-title">{messages.links}</h1>
-    <p>{isDemoBuild() ? messages.linksIntro : messages.linksDescription}</p>
+    {linksPage && (
+      <div class="page-stats-row">
+        <span><Icon name="clock" /> {readingMinutes(pageBody)} {messages.minutes}</span>
+        <span><Icon name="article" /> {countWords(pageBody)} {messages.words}</span>
+      </div>
+    )}
+    <p>{isDemoBuild() ? messages.linksIntro : (linksPage?.data.description || messages.linksDescription)}</p>
   </header>
   <section class="links-hero highlighted" aria-labelledby="links-hero-title">
     <div class="links-hero__inner">
-      <div class="links-hero__heading">
-        <span class="eyebrow">{messages.friends}</span>
-        <h2 id="links-hero-title"><Icon name="link" /> {messages.connectCreators}</h2>
-        <span class="gradient-rule" aria-hidden="true"></span>
+      <div class="links-hero__header-row">
+        <div class="links-hero__heading">
+          <span class="eyebrow">{messages.friends}</span>
+          <h2 id="links-hero-title"><Icon name="link" /> {messages.connectCreators}</h2>
+          <span class="gradient-rule" aria-hidden="true"></span>
+        </div>
+        <FriendLinksActionsIsland
+          client:idle
+          urls={links.map((link) => link.url)}
+          randomLabel={messages.randomVisit}
+          applyLabel={messages.applyLink}
+          showApply={Boolean(PageContent) || showComments}
+        />
       </div>
-      {links.length > 0 ? <div class="links-wall" aria-label={messages.friends}>{links.map((link) => <a class="link-avatar" href={link.url} target="_blank" rel="noreferrer" style={`--link-color:${link.color}`} title={link.name}><img src={link.avatar} alt="" loading="lazy" /></a>)}</div> : <div class="links-wall" aria-label={messages.friends}>{Array.from({ length: 12 }).map(() => <span class="links-avatar--empty" aria-hidden="true"></span>)}</div>}
+      {links.length > 0 ? (
+        <div class="links-wall" aria-label={messages.friends}>
+          {links.map((link) => (
+            <a class="link-avatar link-avatar--hex" href={link.url} target="_blank" rel="noreferrer" style={`--link-color:${link.color}`} title={link.name}>
+              <img src={link.avatar} alt="" loading="lazy" />
+            </a>
+          ))}
+        </div>
+      ) : (
+        <div class="links-wall" aria-label={messages.friends}>
+          {Array.from({ length: 12 }).map(() => <span class="links-avatar--empty" aria-hidden="true"></span>)}
+        </div>
+      )}
     </div>
   </section>
-  {links.length > 0 ? <div class="link-groups">{groups.map((category) => <section class="link-group" aria-labelledby={`links-${category}`}><h2 id={`links-${category}`}>{isDemoBuild() ? (category === 'Projects' || category === '项目' ? messages.projects : messages.resources) : category}</h2><div class="link-card-grid">{links.filter((link) => link.category === category).map((link) => <a class="link-card" href={link.url} target="_blank" rel="noreferrer" style={`--link-color:${link.color}`}><img src={link.avatar} alt="" loading="lazy" /><span><strong>{link.name}</strong><small>{link.description}</small></span><span aria-hidden="true">↗</span></a>)}</div></section>)}</div> : <section class="links-empty-state"><h2>{messages.noFriendLinks}</h2><p>{messages.linksDescription}</p></section>}
+  {links.length > 0 ? (
+    <div class="link-groups">
+      {groups.map((category) => (
+        <section class="link-group" aria-labelledby={`links-${category}`}>
+          <h2 id={`links-${category}`}>
+            {isDemoBuild()
+              ? (category === 'Projects' || category === '项目' || category === '專案' ? messages.projects : messages.resources)
+              : `${category} (${links.filter((link) => link.category === category).length})`}
+          </h2>
+          <div class="link-card-grid">
+            {links.filter((link) => link.category === category).map((link) => (
+              <a class="link-card" href={link.url} target="_blank" rel="noreferrer" style={`--link-color:${link.color}`}>
+                <img src={link.avatar} alt="" loading="lazy" />
+                <span><strong>{link.name}</strong><small>{link.description}</small></span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  ) : (
+    <section class="links-empty-state"><h2>{messages.noFriendLinks}</h2><p>{messages.linksDescription}</p></section>
+  )}
+  {PageContent && (
+    <div id="link-apply" class="links-apply-section">
+      {hasCode && <CodeCopyIsland client:load messages={messages} />}
+      {hasImages && <LightboxIsland client:load messages={messages} />}
+      <div class="post-html"><PageContent /></div>
+    </div>
+  )}
+  {showComments && (
+    <div id={!PageContent ? 'link-apply' : undefined} class="links-comments-section">
+      <Comments
+        enabled={showComments}
+        provider={config.comments.provider}
+        legacyUid={commentId}
+        canonicalPath={sitePath(canonicalPath)}
+        commentPath={commentPath}
+        title={linksPage?.data.title || messages.links}
+        locale={locale}
+      />
+    </div>
+  )}
 </section>

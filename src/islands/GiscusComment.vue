@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Giscus from '@giscus/vue'
 import type { AuroraConfigValue } from '../lib/config-schema'
+import type { AuroraLocale } from '../lib/i18n'
 
 const props = defineProps<{
   settings: Readonly<AuroraConfigValue['comments']['giscus']>
   legacyUid: string
-  locale: 'en' | 'zh-CN'
+  locale: AuroraLocale
   loadingText: string
   errorText: string
 }>()

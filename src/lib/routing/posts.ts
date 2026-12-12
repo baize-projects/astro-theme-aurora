@@ -58,10 +58,14 @@ export function routeManifestEntryForLocale(post: PostEntry, locale: AuroraLocal
   }
 }
 
-const RESERVED_ROUTE_PREFIXES = ['/tags/', '/categories/', '/archives/', '/search/', '/about/', '/links/', '/page/', '/preflight/']
+const RESERVED_ROUTE_PREFIXES = ['/tags/', '/categories/', '/archives/', '/authors/', '/moments/', '/og/', '/search/', '/about/', '/links/', '/page/', '/preflight/']
 const RESERVED_EXACT_ROUTES = new Set([
   '/',
   '/404/',
+  '/llms.txt',
+  '/llms.txt/',
+  '/llms-full.txt',
+  '/llms-full.txt/',
   '/rss.xml',
   '/rss.xml/',
   '/sitemap.xml',

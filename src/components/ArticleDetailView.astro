@@ -3,19 +3,28 @@ import { render, type CollectionEntry } from 'astro:content'
 import TagList from './TagList.astro'
 import Comments from './Comments.astro'
 import Sidebar from './Sidebar.astro'
+import SeriesNav from './SeriesNav.astro'
+import RelatedPosts from './RelatedPosts.astro'
 import Icon from './Icon.astro'
 import CodeCopyIsland from '../islands/CodeCopyIsland.vue'
 import LightboxIsland from '../islands/LightboxIsland.vue'
+import TocIsland from '../islands/TocIsland.vue'
+import OutdatedNoticeIsland from '../islands/OutdatedNoticeIsland.vue'
+import MermaidIsland from '../islands/MermaidIsland.vue'
+import RichEmbedIsland from '../islands/RichEmbedIsland.vue'
+import ArticleShareBarIsland from '../islands/ArticleShareBarIsland.vue'
+import { resolvePostAuthor } from '../lib/authors'
 import { config } from '../lib/config'
 import {
   countWords,
   hasCodeBlocks,
   readingMinutes,
-  resolveAuthorAvatar,
-  resolveAuthorName,
+  sanitizeMarkdownForShare,
 } from '../lib/content'
 import { excerptFor } from '../lib/posts'
-import { postPath, publicAssetPath, type RouteManifestEntry } from '../lib/routing'
+import { recommendRelatedPosts } from '../lib/related-posts'
+import { collectSeriesPosts } from '../lib/series'
+import { postPath, publicAssetPath, sitePath, type RouteManifestEntry } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -43,12 +52,37 @@ const messages = messagesFor(locale)
 const description = post.data.description || excerptFor(post)
 const image = post.data.cover || '/assets/default-cover.jpg'
 const body = post.body || ''
+const shareableMarkdown = sanitizeMarkdownForShare(body)
 const hasCode = hasCodeBlocks(body)
+const hasMermaid = /```mermaid\b/i.test(body)
+const hasEmbeds = /:::[ \t]*(?:youtube|bilibili|codepen)\b/i.test(body)
 const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
-const authorName = resolveAuthorName(post.data.author, config.site.author)
-const authorAvatar = resolveAuthorAvatar(post.data.author, config.site.avatar, config.site.logo)
+const authorProfile = resolvePostAuthor(post.data.author, publicEntries, locale)
 const minutes = readingMinutes(body)
 const words = countWords(body)
+const tocHeadings = post.data.toc && headings.length > 0
+  ? headings.filter((heading) => heading.depth <= 4)
+  : []
+const series = collectSeriesPosts(publicEntries, post)
+const relatedPosts = config.article.relatedPosts.enabled
+  ? recommendRelatedPosts(publicEntries, post, config.article.relatedPosts.count)
+  : []
+const showOutdatedNotice = post.data.outdatedNotice ?? config.article.outdatedNotice.enabled
+const referenceDateIso = (post.data.updated || post.data.date).toISOString()
+const canonicalAbsoluteUrl = new URL(sitePath(manifest.canonicalPath), Astro.site || config.site.url).toString()
+const sponsorMethods = config.sponsor.methods.map((method) => ({
+  name: method.name,
+  qr: method.qr ? publicAssetPath(method.qr) : '',
+  url: method.url,
+  color: method.color,
+}))
+const showShareBar = config.article.share.enabled || (config.sponsor.enabled && sponsorMethods.length > 0)
+const commentsActive = Boolean(post.data.comments && config.comments.enabled)
+const valineVisitor = config.comments.provider === 'valine' && config.comments.valine.visitor
+const walineVisitor = config.comments.provider === 'waline' && Boolean(config.comments.waline.serverUrl)
+const twikooVisitor = config.comments.provider === 'twikoo' && Boolean(config.comments.twikoo.envId)
+const busuanziVisitor = config.busuanzi.enabled
+const showViewsBadge = valineVisitor || walineVisitor || twikooVisitor || busuanziVisitor
 ---
 
 <article class="article-shell" data-pagefind-body={!isAlias ? true : undefined}>
@@ -58,39 +92,106 @@ const words = countWords(body)
     <div class="article-hero__content">
       <div class="article-labels">
         {post.data.categories[0] && <span class="article-category">{post.data.categories[0]}</span>}
-        <time datetime={post.data.date.toISOString()}>{messages.published} {post.data.date.toLocaleDateString(post.data.lang)}</time>
         {post.data.updated && <time datetime={post.data.updated.toISOString()}>{messages.updated} {post.data.updated.toLocaleDateString(post.data.lang)}</time>}
         <TagList tags={post.data.tags} limit={3} locale={locale} />
       </div>
       <h1 class="article-title">{post.data.title}</h1>
       <div class="article-author-row">
-        <img src={publicAssetPath(authorAvatar)} alt="" />
-        <strong>{messages.author}: {authorName}</strong>
-        <span>{post.data.date.toLocaleDateString(post.data.lang, { year: 'numeric', month: 'long', day: 'numeric' })}</span>
+        <img src={publicAssetPath(authorProfile.avatar)} alt="" />
+        <strong>
+          {messages.author}:{' '}
+          <a
+            class="article-author-link"
+            href={authorProfile.href}
+            target={authorProfile.externalHref ? '_blank' : undefined}
+            rel={authorProfile.externalHref ? 'noopener noreferrer' : undefined}
+          >{authorProfile.name}</a>
+        </strong>
+        <time datetime={post.data.date.toISOString()}>{messages.published} {post.data.date.toLocaleDateString(post.data.lang, { year: 'numeric', month: 'long', day: 'numeric' })}</time>
         <span class="article-stat"><Icon name="clock" /> {minutes} {messages.minutes}</span>
         <span class="article-stat"><Icon name="article" /> {words} {messages.words}</span>
+        {showViewsBadge && (
+          <span
+            class:list={['article-stat', { leancloud_visitors: valineVisitor }]}
+            id={valineVisitor ? manifest.commentPath.replace(/\/$/, '') || '/' : busuanziVisitor ? 'busuanzi_container_page_pv' : undefined}
+            data-flag-title={valineVisitor ? post.data.title : undefined}
+          >
+            <Icon name="flame" />
+            {valineVisitor && <span class="leancloud-visitors-count">—</span>}
+            {walineVisitor && <span class="waline-pageview-count" data-path={manifest.commentPath}>—</span>}
+            {twikooVisitor && <span id="twikoo_visitors">—</span>}
+            {busuanziVisitor && !valineVisitor && !walineVisitor && !twikooVisitor && <span id="busuanzi_value_page_pv">—</span>}
+            <span>{messages.views}</span>
+          </span>
+        )}
+        {commentsActive && (
+          <a class="article-stat article-stat--link" href="#comments">
+            <Icon name="comment" />
+            {walineVisitor && <span class="waline-comment-count" data-path={manifest.commentPath}></span>}
+            <span>{messages.comments}</span>
+          </a>
+        )}
       </div>
     </div>
   </header>
 
   <div class="main-grid article-main-grid">
     <div class="article-column">
+      {showOutdatedNotice && (
+        <OutdatedNoticeIsland
+          client:idle
+          referenceIso={referenceDateIso}
+          thresholdDays={config.article.outdatedNotice.days}
+          template={messages.outdatedNotice}
+        />
+      )}
       {description && <p class="article-summary">{description}</p>}
-      {headings.length > 0 && post.data.toc && (
-        <nav class="toc-card" aria-label={messages.tableOfContents}>
-          <h2>{messages.tableOfContents}</h2>
-          <ul>{headings.map((heading) => <li><a href={`#${heading.slug}`}>{heading.text}</a></li>)}</ul>
-        </nav>
+      {series && <SeriesNav series={series} locale={locale} />}
+      {tocHeadings.length > 0 && (
+        <div class="article-inline-toc">
+          <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="inline" />
+        </div>
       )}
       {hasCode && <CodeCopyIsland client:load messages={messages} />}
+      {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
+      {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
       {hasImages && <LightboxIsland client:load messages={messages} />}
       <div class="post-html"><Content /></div>
+      {showShareBar && (
+        <ArticleShareBarIsland
+          client:idle
+          title={post.data.title}
+          canonicalUrl={canonicalAbsoluteUrl}
+          rawMarkdown={shareableMarkdown}
+          enableCopyMarkdown={config.article.share.enabled && config.article.share.copyMarkdown}
+          enableAiSummary={config.article.share.enabled && config.article.share.aiSummary}
+          enableQrCode={config.article.share.enabled && config.article.share.qrcode}
+          sponsorEnabled={config.sponsor.enabled}
+          sponsorMethods={sponsorMethods}
+          labels={{
+            shareArticle: messages.shareArticle,
+            copyLink: messages.copyLink,
+            linkCopied: messages.linkCopied,
+            copyMarkdown: messages.copyMarkdown,
+            markdownCopied: messages.markdownCopied,
+            aiSummary: messages.aiSummary,
+            aiPromptCopied: messages.aiPromptCopied,
+            qrCode: messages.qrCode,
+            scanToRead: messages.scanToRead,
+            systemShare: messages.systemShare,
+            sponsor: messages.sponsor,
+            sponsorMessage: config.sponsor.message || messages.sponsorDefaultMessage,
+            copy: messages.copy,
+          }}
+        />
+      )}
       <nav class="article-nav" aria-label={messages.article}>
         {previous ? <a href={postPath(previous, { locale })}><small>{messages.previousArticle}</small><span>← {previous.data.title}</span></a> : <span />}
         {next ? <a href={postPath(next, { locale })}><small>{messages.nextArticle}</small><span>{next.data.title} →</span></a> : <span />}
       </nav>
+      {relatedPosts.length > 0 && <RelatedPosts posts={relatedPosts} locale={locale} />}
       <Comments
-        enabled={post.data.comments && config.comments.enabled}
+        enabled={commentsActive}
         provider={config.comments.provider}
         legacyUid={manifest.commentId}
         canonicalPath={manifest.canonicalUrlPath}
@@ -99,6 +200,6 @@ const words = countWords(body)
         locale={locale}
       />
     </div>
-    <Sidebar posts={publicEntries} locale={locale} />
+    <Sidebar posts={publicEntries} locale={locale} activeAuthor={authorProfile} tocHeadings={tocHeadings} />
   </div>
 </article>

@@ -6,10 +6,25 @@ import {
   configDate,
   fieldList,
   httpUrl,
+  localAssetPath,
   locale,
+  localizedLabel,
   safeExternalHref,
+  safeNavigationHref,
   siteUrl,
+  socialIconNames,
 } from './primitives.ts'
+
+export const shikiThemes = [
+  'github-dark',
+  'github-light',
+  'dracula',
+  'nord',
+  'one-dark-pro',
+  'monokai',
+  'vitesse-dark',
+  'catppuccin-mocha',
+] as const
 
 export const siteSchema = z.object({
   title: z.string().trim().min(1).max(120).default('My Aurora Blog'),
@@ -19,6 +34,7 @@ export const siteSchema = z.object({
   avatar: assetReference.default(''),
   logo: assetReference.default('/favicon.svg'),
   language: locale.default('en'),
+  multi_language: z.boolean().default(true),
   started_date: configDate.default(''),
   url: siteUrl.default('https://example.com'),
   base: basePath.default('/'),
@@ -29,6 +45,7 @@ export const siteMetaSchema = z.object({ cdn: z.enum(['en', 'cn']).default('en')
 export const themeSchema = z.object({
   feature: z.boolean().default(true),
   dark_mode: z.boolean().default(true),
+  view_transitions: z.boolean().default(true),
   profile_shape: z.enum(['circle', 'diamond', 'rounded']).default('diamond'),
   gradient: z.object({
     color_1: color.default('#24c6dc'),
@@ -37,6 +54,22 @@ export const themeSchema = z.object({
   }).strict().default({}),
 }).strict().default({})
 
+export const customMenuChildSchema = z.object({
+  label: localizedLabel,
+  href: safeNavigationHref,
+  external: z.boolean().optional(),
+}).strict()
+
+export const customMenuItemSchema = z.object({
+  label: localizedLabel,
+  href: safeNavigationHref.or(z.literal('')).default(''),
+  external: z.boolean().optional(),
+  children: z.array(customMenuChildSchema).max(16).default([]),
+}).strict().refine(
+  (item) => Boolean(item.href) || item.children.length > 0,
+  'menu custom items must define either href or non-empty children',
+)
+
 export const menuSchema = z.object({
   home: z.boolean().default(true),
   tags: z.boolean().default(true),
@@ -44,13 +77,26 @@ export const menuSchema = z.object({
   archives: z.boolean().default(true),
   about: z.boolean().default(true),
   links: z.boolean().default(false),
+  moments: z.boolean().default(false),
+  custom: z.array(customMenuItemSchema).max(20).default([]),
 }).strict().default({})
 
 export const socialsSchema = z.array(z.object({
   label: z.string().trim().min(1).max(40),
   href: safeExternalHref,
-  icon: z.enum(['github', 'link']).default('link'),
+  icon: z.enum(socialIconNames).default('link'),
 }).strict()).max(32).default([])
+
+export const authorProfileSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  slug: z.string().trim().max(80).default(''),
+  avatar: assetReference.default(''),
+  description: z.string().trim().max(500).default(''),
+  link: safeNavigationHref.or(z.literal('')).default(''),
+  socials: socialsSchema,
+}).strict()
+
+export const authorsSchema = z.record(z.string().trim().min(1).max(60), authorProfileSchema).default({})
 
 export const giscusSchema = z.object({
   repo: z.string().trim().default(''),
@@ -64,7 +110,7 @@ export const giscusSchema = z.object({
   emit_metadata: z.boolean().default(false),
   input_position: z.enum(['top', 'bottom']).default('bottom'),
   theme: z.enum(['auto', 'light', 'dark', 'dark_dimmed']).default('auto'),
-  lang: z.enum(['auto', 'en', 'zh-CN']).default('auto'),
+  lang: z.enum(['auto', 'en', 'zh-CN', 'zh-TW']).default('auto'),
   loading: z.enum(['eager', 'lazy']).default('eager'),
 }).strict().default({})
 
@@ -75,7 +121,7 @@ export const valineSchema = z.object({
   placeholder: z.string().trim().max(500).default('Leave your thoughts behind~'),
   visitor: z.boolean().default(false),
   avatar_force: z.boolean().default(false),
-  language: z.enum(['auto', 'en', 'zh-CN']).default('auto'),
+  language: z.enum(['auto', 'en', 'zh-CN', 'zh-TW']).default('auto'),
   meta: fieldList.default(['nick', 'mail']),
   required_fields: fieldList.default(['nick']),
 }).strict().default({})
@@ -83,12 +129,12 @@ export const valineSchema = z.object({
 export const twikooSchema = z.object({
   env_id: z.string().trim().max(500).default(''),
   region: z.string().trim().max(80).default(''),
-  language: z.enum(['auto', 'en', 'zh-CN']).default('auto'),
+  language: z.enum(['auto', 'en', 'zh-CN', 'zh-TW']).default('auto'),
 }).strict().default({})
 
 export const walineSchema = z.object({
   server_url: httpUrl.or(z.literal('')).default(''),
-  language: z.enum(['auto', 'en', 'zh-CN']).default('auto'),
+  language: z.enum(['auto', 'en', 'zh-CN', 'zh-TW']).default('auto'),
   reaction: z.boolean().default(false),
   login: z.enum(['enable', 'disable', 'force']).default('disable'),
   meta: fieldList.default(['nick', 'mail']),
@@ -128,7 +174,7 @@ export const commentsSchema = z.object({
 
 export const diaSchema = z.object({
   enabled: z.boolean().default(false),
-  locale: z.enum(['auto', 'en', 'zh-CN']).default('auto'),
+  locale: z.enum(['auto', 'en', 'zh-CN', 'zh-TW']).default('auto'),
   tips: z.array(z.string().trim().min(1).max(240)).max(20).default([]),
 }).strict().default({})
 
@@ -149,6 +195,101 @@ export const footerSchema = z.object({
   beian: beianSchema,
 }).strict().default({})
 
+export const footerLinksSchema = z.array(z.object({
+  title: localizedLabel,
+  links: z.array(z.object({
+    label: localizedLabel,
+    href: safeNavigationHref,
+    external: z.boolean().optional(),
+  }).strict()).min(1).max(20),
+}).strict()).max(8).default([])
+
+export const copyProtectionSchema = z.object({
+  enabled: z.boolean().default(false),
+  author: z.object({
+    en: z.string().trim().max(80).default('Author'),
+    cn: z.string().trim().max(80).default('作者'),
+    tw: z.string().trim().max(80).default('作者'),
+  }).strict().default({}),
+  link: z.object({
+    en: z.string().trim().max(80).default('Link'),
+    cn: z.string().trim().max(80).default('链接'),
+    tw: z.string().trim().max(80).default('連結'),
+  }).strict().default({}),
+  license: z.object({
+    en: z.string().trim().max(240).default('All articles in this blog are licensed under CC BY-NC-SA 4.0 unless stated otherwise.'),
+    cn: z.string().trim().max(240).default('本博客所有文章除特别声明外，均采用 CC BY-NC-SA 4.0 许可协议。转载请注明出处！'),
+    tw: z.string().trim().max(240).default('本部落格所有文章除特別聲明外，均採用 CC BY-NC-SA 4.0 授權條款。轉載請註明出處！'),
+  }).strict().default({}),
+}).strict().default({})
+
+export const busuanziSchema = z.object({
+  enabled: z.boolean().default(false),
+}).strict().default({})
+
+export const shikiSchema = z.object({
+  theme: z.enum(shikiThemes).default('github-dark'),
+}).strict().default({})
+
+export const injectsSchema = z.object({
+  head_css: z.array(localAssetPath).max(10).default([]),
+  scripts: z.array(localAssetPath).max(10).default([]),
+}).strict().default({})
+
+export const articleFeaturesSchema = z.object({
+  related_posts: z.object({
+    enabled: z.boolean().default(true),
+    count: z.number().int().min(1).max(6).default(3),
+  }).strict().default({}),
+  outdated_notice: z.object({
+    enabled: z.boolean().default(true),
+    days: z.number().int().min(30).max(3650).default(365),
+  }).strict().default({}),
+  share: z.object({
+    enabled: z.boolean().default(true),
+    copy_markdown: z.boolean().default(true),
+    ai_summary: z.boolean().default(true),
+    qrcode: z.boolean().default(true),
+  }).strict().default({}),
+}).strict().default({})
+
+export const sponsorSchema = z.object({
+  enabled: z.boolean().default(false),
+  message: z.string().trim().max(240).default(''),
+  methods: z.array(z.object({
+    name: z.string().trim().min(1).max(60),
+    qr: assetReference.default(''),
+    url: safeExternalHref.or(z.literal('')).default(''),
+    color: color.default('#0fb6d6'),
+  }).strict().refine((method) => Boolean(method.qr) || Boolean(method.url), 'sponsor method must define qr or url')).max(8).default([]),
+}).strict().default({})
+
+export const analyticsSchema = z.object({
+  umami: z.object({
+    enabled: z.boolean().default(false),
+    script_url: httpUrl.or(z.literal('')).default(''),
+    website_id: z.string().trim().max(120).default(''),
+  }).strict().default({}),
+  plausible: z.object({
+    enabled: z.boolean().default(false),
+    script_url: httpUrl.or(z.literal('')).default(''),
+    domain: z.string().trim().max(160).default(''),
+  }).strict().default({}),
+  cloudflare: z.object({
+    enabled: z.boolean().default(false),
+    token: z.string().trim().max(120).default(''),
+  }).strict().default({}),
+}).strict().default({})
+
+export const momentsSchema = z.array(z.object({
+  content: z.string().trim().min(1).max(1200),
+  date: configDate,
+  mood: z.string().trim().max(40).default(''),
+  tags: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+  images: z.array(assetReference).max(9).default([]),
+  lang: locale.optional(),
+}).strict()).max(500).default([])
+
 export const linksSchema = z.array(z.object({
   name: z.string().trim().min(1).max(100),
   url: httpUrl,
@@ -158,19 +299,38 @@ export const linksSchema = z.array(z.object({
   color: color.default('#5433ff'),
 }).strict()).max(200).default([])
 
+export const seoSchema = z.object({
+  keywords: z.array(z.string().trim().min(1).max(80)).max(40).default([]),
+  auto_og_image: z.boolean().default(true),
+  llms_txt: z.boolean().default(true),
+}).strict().default({})
+
 export const inputSchema = z.object({
   site: siteSchema,
   site_meta: siteMetaSchema,
   i18n: z.object({
     default_locale: z.literal('en').default('en'),
-    locales: z.tuple([z.literal('en'), z.literal('zh-CN')]).default(['en', 'zh-CN']),
+    locales: z.array(locale).min(1).max(3).refine(
+      (items) => items.includes('en') && new Set(items).size === items.length,
+      'must include en without duplicates',
+    ).default(['en', 'zh-CN']),
   }).strict().default({}),
   theme: themeSchema,
   menu: menuSchema,
   socials: socialsSchema,
+  authors: authorsSchema,
+  article: articleFeaturesSchema,
+  sponsor: sponsorSchema,
+  analytics: analyticsSchema,
+  moments: momentsSchema,
   comments: commentsSchema,
   dia: diaSchema,
   footer: footerSchema,
+  footer_links: footerLinksSchema,
+  copy_protection: copyProtectionSchema,
+  busuanzi: busuanziSchema,
+  shiki: shikiSchema,
+  injects: injectsSchema,
   links: linksSchema,
-  seo: z.object({ keywords: z.array(z.string().trim().min(1).max(80)).max(40).default([]) }).strict().default({}),
+  seo: seoSchema,
 }).strict()

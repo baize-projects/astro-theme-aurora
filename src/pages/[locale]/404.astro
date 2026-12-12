@@ -1,14 +1,19 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro'
-import { config } from '../../lib/config'
+import { activeLocales, config, nonDefaultLocales } from '../../lib/config'
 import { localizedSitePath } from '../../lib/routing'
-import { messagesFor, type AuroraLocale } from '../../lib/i18n'
+import { localeSegments, messagesFor, type AuroraLocale } from '../../lib/i18n'
 
-export function getStaticPaths() { return [{ params: { locale: 'cn' }, props: { locale: 'zh-CN' as AuroraLocale } }] }
+export function getStaticPaths() {
+  return nonDefaultLocales().map((locale) => ({
+    params: { locale: localeSegments[locale] },
+    props: { locale },
+  }))
+}
 const { locale } = Astro.props as { locale: AuroraLocale }
 const messages = messagesFor(locale)
 const current = localizedSitePath('/404/', locale)
-const localeLinks = { en: localizedSitePath('/404/', 'en'), 'zh-CN': localizedSitePath('/404/', 'zh-CN') }
+const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/404/', item)])) as Partial<Record<AuroraLocale, string>>
 ---
 <BaseLayout title={`404 · ${config.site.title}`} canonicalPath={current} lang={locale} localeLinks={localeLinks}>
   <article class="not-found-page article-shell"><div class="post-html"><p class="eyebrow">Aurora / 404</p><h1 class="page-heading">404</h1><p>{messages.notFoundMessage}</p><div class="not-found-actions"><a class="button-link" href={localizedSitePath('/', locale)}>{messages.homeAction}</a><a class="button-link button-link--quiet" href={localizedSitePath('/search/', locale)}>{messages.searchAction}</a></div></div></article>

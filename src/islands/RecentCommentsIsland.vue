@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import type { CdnMode, CommentProvider } from '../lib/comment-adapters'
+import type { AuroraLocale } from '../lib/i18n'
 import { fetchRecentComments, type RecentComment } from '../lib/recent-comments'
 
 interface Settings { twikoo: { envId: string; region: string }; waline: { serverUrl: string; language: string } }
@@ -10,7 +11,7 @@ const props = defineProps<{
   count: number
   base: string
   siteOrigin: string
-  locale: 'en' | 'zh-CN'
+  locale: AuroraLocale
   cdnMode?: CdnMode
   emptyText: string
   loadingText: string

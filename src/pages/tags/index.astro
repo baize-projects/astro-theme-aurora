@@ -1,19 +1,21 @@
 ---
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
-import { config } from '../../lib/config'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import { activeLocales, config } from '../../lib/config'
 import { collectTags } from '../../lib/taxonomy'
 import { isLocale, isPublicPost } from '../../lib/content'
 import { localizedSitePath, tagPath } from '../../lib/routing'
-import { messagesFor } from '../../lib/i18n'
+import { messagesFor, type AuroraLocale } from '../../lib/i18n'
 const locale = 'en' as const
 const messages = messagesFor(locale)
 const tags = collectTags((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, locale)))
-const localeLinks = { en: localizedSitePath('/tags/', 'en'), 'zh-CN': localizedSitePath('/tags/', 'zh-CN') }
+const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/tags/', item)])) as Partial<Record<AuroraLocale, string>>
 ---
 
 <BaseLayout title={`${messages.tags} · ${config.site.title}`} canonicalPath="/tags/" lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
   <section class="taxonomy-page">
+    <Breadcrumbs items={[{ label: messages.tags }]} locale={locale} />
     <p class="eyebrow">{messages.taxonomy}</p><h1 class="page-heading">{messages.tags}</h1>
     <div class="tag-cloud">{tags.map((tag) => <a href={tagPath(tag.name, locale)}>{tag.name}<sup>{tag.posts.length}</sup></a>)}</div>
   </section>

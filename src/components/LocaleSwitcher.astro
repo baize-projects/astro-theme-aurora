@@ -1,25 +1,27 @@
 ---
 import Icon from './Icon.astro'
-import { localeLabels, type AuroraLocale } from '../lib/i18n'
+import { activeLocales } from '../lib/config'
+import { localeLabels, localeShortLabels, localizedSitePath, type AuroraLocale } from '../lib/locale-ui'
 
 interface Props {
   locale: AuroraLocale
-  links: Record<AuroraLocale, string>
+  links: Partial<Record<AuroraLocale, string>>
+  locales?: readonly AuroraLocale[]
   mobile?: boolean
   label: string
   switchTo: string
 }
 
-const { locale, links, mobile = false, label, switchTo } = Astro.props
+const { locale, links, locales = activeLocales(), mobile = false, label, switchTo } = Astro.props
 ---
 
-<nav class:list={['locale-switcher', { 'locale-switcher--mobile': mobile }]} aria-label={label}>
+<nav class:list={['locale-switcher', { 'locale-switcher--mobile': mobile }]} aria-label={label} data-dia="language">
   <Icon name="language" />
-  {(['en', 'zh-CN'] as const).map((item) => (
-    <a href={links[item]} aria-current={item === locale ? 'page' : undefined}
+  {locales.map((item) => (
+    <a href={links[item] || localizedSitePath('/', item)} aria-current={item === locale ? 'page' : undefined}
       aria-label={item === locale ? `${localeLabels[item]} (${label})` : `${switchTo} ${localeLabels[item]}`}
       class={item === locale ? 'current' : undefined}>
-      {item === locale ? (item === 'en' ? 'En' : '简体') : localeLabels[item]}
+      {item === locale ? localeShortLabels[item] : localeLabels[item]}
     </a>
   ))}
 </nav>

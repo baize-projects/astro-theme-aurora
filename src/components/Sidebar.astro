@@ -1,31 +1,72 @@
 ---
 import type { CollectionEntry } from 'astro:content'
 import { config, profileShapeClass } from '../lib/config'
+import { detectSocialIcon } from '../lib/config-schema'
 import { countWords } from '../lib/content'
 import { publicAssetPath, tagPath } from '../lib/routing'
 import { collectCategories, collectTags } from '../lib/taxonomy'
+import type { ResolvedAuthorProfile } from '../lib/authors'
 import Icon from './Icon.astro'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { commentHref, demoComments, demoProfile, isDemoBuild } from '../lib/showcase'
 import { safeExternalUrl } from '../lib/urls'
 import RecentCommentsIsland from '../islands/RecentCommentsIsland.vue'
+import TocIsland, { type TocHeading } from '../islands/TocIsland.vue'
 import { adapterFor } from '../lib/comment-adapters'
 
-interface Props { posts: CollectionEntry<'posts'>[]; locale?: AuroraLocale }
-const { posts, locale = 'en' } = Astro.props
+interface Props {
+  posts: CollectionEntry<'posts'>[]
+  locale?: AuroraLocale
+  activeAuthor?: ResolvedAuthorProfile
+  tocHeadings?: TocHeading[]
+}
+const { posts, locale = 'en', activeAuthor, tocHeadings = [] } = Astro.props
 const messages = messagesFor(locale)
 const allTags = collectTags(posts)
 const tags = allTags.slice(0, 14)
-const words = posts.reduce((sum, post) => sum + countWords(post.body || ''), 0)
-const categories = collectCategories(posts).length
+const siteWords = posts.reduce((sum, post) => sum + countWords(post.body || ''), 0)
+const siteCategories = collectCategories(posts).length
 const showcase = isDemoBuild()
 const author = showcase
-  ? { name: demoProfile[locale].name, description: demoProfile[locale].description, avatar: demoProfile[locale].avatar }
-  : { name: config.site.author, description: config.site.description, avatar: config.site.avatar }
+  ? {
+      name: demoProfile[locale].name,
+      description: demoProfile[locale].description,
+      avatar: demoProfile[locale].avatar,
+      href: '',
+      externalHref: false,
+      words: siteWords,
+      articlesCount: posts.length,
+      categoriesCount: siteCategories,
+      tagsCount: allTags.length,
+    }
+  : activeAuthor
+    ? {
+        name: activeAuthor.name,
+        description: activeAuthor.description,
+        avatar: activeAuthor.avatar,
+        href: activeAuthor.href,
+        externalHref: activeAuthor.externalHref,
+        words: activeAuthor.words,
+        articlesCount: activeAuthor.posts.length || posts.length,
+        categoriesCount: activeAuthor.categoriesCount,
+        tagsCount: activeAuthor.tagsCount,
+      }
+    : {
+        name: config.site.author,
+        description: config.site.description,
+        avatar: config.site.avatar,
+        href: '',
+        externalHref: false,
+        words: siteWords,
+        articlesCount: posts.length,
+        categoriesCount: siteCategories,
+        tagsCount: allTags.length,
+      }
+
 const legacyAuthorSocials = showcase ? [] : Object.entries(posts[0]?.data.author.socials || {}).flatMap(([label, value]) => {
   const href = typeof value === 'string' ? value : (value?.href || value?.link)
   const safeHref = safeExternalUrl(href)
-  return safeHref ? [{ label, href: safeHref, icon: label.toLowerCase() === 'github' ? 'github' as const : 'link' as const }] : []
+  return safeHref ? [{ label, href: safeHref, icon: detectSocialIcon(label, safeHref) }] : []
 })
 const siteSocials = config.socials.flatMap((social) => {
   const href = safeExternalUrl(social.href)
@@ -33,10 +74,15 @@ const siteSocials = config.socials.flatMap((social) => {
 })
 const demoSocials = demoProfile[locale].socials.flatMap((social) => {
   const href = safeExternalUrl(social.href)
-  return href ? [{ label: social.label, href, icon: social.label.toLowerCase() === 'github' ? 'github' as const : 'link' as const }] : []
+  return href ? [{ label: social.label, href, icon: detectSocialIcon(social.label, href) }] : []
 })
-const socialLinks = showcase ? demoSocials : siteSocials.length ? siteSocials : legacyAuthorSocials
-const socialIcon = (icon: 'github' | 'link'): 'github' | 'link' => icon
+const socialLinks = showcase
+  ? demoSocials
+  : activeAuthor?.socials.length
+    ? activeAuthor.socials
+    : siteSocials.length
+      ? siteSocials
+      : legacyAuthorSocials
 const profileAvatar = author.avatar || config.site.logo || '/favicon.svg'
 ---
 
@@ -44,18 +90,32 @@ const profileAvatar = author.avatar || config.site.logo || '/favicon.svg'
   <section class="profile-card highlighted" data-dia="author">
     <div class="profile-card__inner">
       <img class:list={["profile-card__avatar", profileShapeClass()]} src={publicAssetPath(profileAvatar)} alt={author.name} />
-      <h2>{author.name}</h2>
+      <h2>
+        {author.href ? (
+          <a
+            href={author.href}
+            target={author.externalHref ? '_blank' : undefined}
+            rel={author.externalHref ? 'noopener noreferrer' : undefined}
+          >{author.name}</a>
+        ) : author.name}
+      </h2>
       <span class="gradient-rule" aria-hidden="true"></span>
       <p>{author.description || config.site.description}</p>
-      {socialLinks.length > 0 && <div class="profile-socials">{socialLinks.map((item) => <a href={item.href} target="_blank" rel="noreferrer" aria-label={item.label} title={item.label}><Icon name={socialIcon(item.icon)} /></a>)}</div>}
+      {socialLinks.length > 0 && <div class="profile-socials">{socialLinks.map((item) => <a href={item.href} target="_blank" rel="noreferrer" aria-label={item.label} title={item.label}><Icon name={item.icon} /></a>)}</div>}
       <dl class="profile-stats">
-        <div><dt>{words}</dt><dd>{messages.words}</dd></div>
-        <div><dt>{posts.length}</dt><dd>{messages.articles}</dd></div>
-        <div><dt>{categories}</dt><dd>{messages.categories}</dd></div>
-        <div><dt>{allTags.length}</dt><dd>{messages.tags}</dd></div>
+        <div><dt>{author.words}</dt><dd>{messages.words}</dd></div>
+        <div><dt>{author.articlesCount}</dt><dd>{messages.articles}</dd></div>
+        <div><dt>{author.categoriesCount}</dt><dd>{messages.categories}</dd></div>
+        <div><dt>{author.tagsCount}</dt><dd>{messages.tags}</dd></div>
       </dl>
     </div>
   </section>
+
+  {tocHeadings.length > 0 && (
+    <div class="sidebar-sticky-group">
+      <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="sidebar" />
+    </div>
+  )}
 
   <section class="sidebar-box" id="sticky-tag-box">
     <h2 class="sidebar-title"><span>{messages.tags}</span><i aria-hidden="true"></i></h2>

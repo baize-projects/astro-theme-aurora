@@ -10,6 +10,10 @@ export function categoryPath(name: string, locale = defaultLocale): string {
   return localizedSitePath(`/categories/${categorySlug(name)}/`, locale)
 }
 
+export function authorPath(slugOrName: string, locale = defaultLocale): string {
+  return localizedSitePath(`/authors/${slugify(slugOrName)}/`, locale)
+}
+
 export function pagePath(page: number, locale = defaultLocale): string {
   return localizedSitePath(page <= 1 ? '/' : `/page/${page}/`, locale)
 }

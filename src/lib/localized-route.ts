@@ -1,10 +1,12 @@
 import type { CollectionEntry } from 'astro:content'
+import { collectAuthors, type ResolvedAuthorProfile } from './authors.ts'
 import { config } from './config.ts'
 import { isLocale, isPublicPost, resolveAuthorName, translationFor } from './content.ts'
 import { type AuroraLocale } from './i18n.ts'
 import { excerptFor, previousNext, selectHomePosts } from './posts.ts'
 import {
   assertNoRouteCollisions,
+  authorPath,
   customPagePath,
   localePath,
   localizedSitePath,
@@ -30,8 +32,16 @@ export function isAboutPage(page: Page): boolean {
   return pageSlug(page) === 'about' || page.data.translationKey === 'about'
 }
 
+export function isLinksPage(page: Page): boolean {
+  return pageSlug(page) === 'links' || page.data.translationKey === 'links'
+}
+
 export function findAboutPage(pages: Page[], locale: AuroraLocale): Page | undefined {
   return pages.find((page) => isPublicPost(page) && isLocale(page, locale) && isAboutPage(page))
+}
+
+export function findLinksPage(pages: Page[], locale: AuroraLocale): Page | undefined {
+  return pages.find((page) => isPublicPost(page) && isLocale(page, locale) && isLinksPage(page))
 }
 
 export function findPageCounterpart(allPages: Page[], page: Page, targetLocale: AuroraLocale): Page | undefined {
@@ -50,10 +60,11 @@ export function collectLocalizedStaticPaths(allPosts: Post[], allPages: Page[], 
   const posts = allPosts.filter(isPublicPost).filter((post) => isLocale(post, locale))
   assertNoRouteCollisions(posts, locale)
   const pages = allPages.filter(isPublicPost).filter((page) => isLocale(page, locale))
-  const paths = new Set<string>(['search', 'tags', 'categories', 'about', 'links'])
+  const paths = new Set<string>(['search', 'tags', 'categories', 'about', 'links', 'moments'])
   for (const tag of collectTags(posts)) paths.add(`tags/${tag.slug}`)
   for (const category of collectCategories(posts)) paths.add(`categories/${category.slug}`)
-  for (const page of pages.filter((entry) => !isAboutPage(entry))) paths.add(`page/${pageSlug(page)}`)
+  for (const author of collectAuthors(posts, locale)) paths.add(`authors/${author.slug}`)
+  for (const page of pages.filter((entry) => !isAboutPage(entry) && !isLinksPage(entry))) paths.add(`page/${pageSlug(page)}`)
   for (const post of posts) {
     const candidates = [resolvePostPath(post, { locale }), ...postAliasesForLocale(post, locale)]
     for (const candidate of candidates.filter((path) => !path.endsWith('.html'))) {
@@ -70,22 +81,26 @@ export interface ResolvedLocalizedRoute {
   posts: Post[]
   tags: TaxonomyItem[]
   categories: TaxonomyItem[]
+  authors: ResolvedAuthorProfile[]
   tag?: TaxonomyItem
   category?: TaxonomyItem
+  authorProfile?: ResolvedAuthorProfile
   isSearch: boolean
   isTags: boolean
   isCategories: boolean
   isAbout: boolean
   isLinks: boolean
+  isMoments: boolean
   isNotFound: boolean
   aboutPage?: Page
+  linksPage?: Page
   pageEntry?: Page
   post?: Post
   isAlias: boolean
   manifest?: RouteManifestEntry
   description?: string
   jsonLd?: Record<string, unknown>
-  localeLinks: Record<AuroraLocale, string>
+  localeLinks: Partial<Record<AuroraLocale, string>>
   alternateLocaleLinks: Partial<Record<AuroraLocale, string>>
   navigation: { previous?: Post; next?: Post }
 }
@@ -106,18 +121,22 @@ export function resolveLocalizedRoute(
   const pages = publicPages.filter((entry) => isLocale(entry, locale))
   const tags = collectTags(posts)
   const categories = collectCategories(posts)
+  const authors = collectAuthors(posts, locale)
 
   const tag = path.startsWith('/tags/') && path !== '/tags/' ? tags.find((item) => `/tags/${item.slug}/` === path) : undefined
   const category = path.startsWith('/categories/') && path !== '/categories/' ? categories.find((item) => `/categories/${item.slug}/` === path) : undefined
+  const authorProfile = path.startsWith('/authors/') && path !== '/authors/' ? authors.find((item) => `/authors/${item.slug}/` === path) : undefined
   const isSearch = path === '/search/'
   const isTags = path === '/tags/'
   const isCategories = path === '/categories/'
   const isAbout = path === '/about/'
   const isLinks = path === '/links/'
+  const isMoments = path === '/moments/'
   const isNotFound = path === '/404/'
   const aboutPage = isAbout ? findAboutPage(publicPages, locale) : undefined
+  const linksPage = isLinks ? findLinksPage(publicPages, locale) : undefined
   const pageEntry = path.startsWith('/page/')
-    ? pages.find((entry) => !isAboutPage(entry) && `/page/${pageSlug(entry)}/` === path)
+    ? pages.find((entry) => !isAboutPage(entry) && !isLinksPage(entry) && `/page/${pageSlug(entry)}/` === path)
     : undefined
 
   const routeMap = new Map<string, { post: Post; isAlias: boolean }>()
@@ -154,18 +173,19 @@ export function resolveLocalizedRoute(
 
   const defaultCurrentPath = localePath(path, locale)
   const counterpartPath = counterpart ? routeManifestEntryForLocale(counterpart, otherLocale).canonicalPath : undefined
-  const localeLinks: Record<AuroraLocale, string> = {
+  const localeLinks: Partial<Record<AuroraLocale, string>> = {
     en: counterpartPath ? sitePath(counterpartPath) : localizedSitePath('/', otherLocale),
-    'zh-CN': sitePath(manifest?.canonicalPath || defaultCurrentPath),
+    [locale]: sitePath(manifest?.canonicalPath || defaultCurrentPath),
   }
   const alternateLocaleLinks: Partial<Record<AuroraLocale, string>> = counterpartPath
-    ? { en: sitePath(counterpartPath), 'zh-CN': sitePath(manifest?.canonicalPath || defaultCurrentPath) }
-    : (isSearch || isTags || isCategories || isAbout || isLinks || Boolean(pageEntry) || Boolean(tag) || Boolean(category)
-      ? { 'zh-CN': sitePath(defaultCurrentPath) }
+    ? { en: sitePath(counterpartPath), [locale]: sitePath(manifest?.canonicalPath || defaultCurrentPath) }
+    : (isSearch || isTags || isCategories || isAbout || isLinks || isMoments || Boolean(pageEntry) || Boolean(tag) || Boolean(category) || Boolean(authorProfile)
+      ? { [locale]: sitePath(defaultCurrentPath) }
       : {})
 
   const hasEnglishTag = Boolean(tag && collectTags(englishPosts).some((item) => item.slug === tag.slug))
   const hasEnglishCategory = Boolean(category && collectCategories(englishPosts).some((item) => item.slug === category.slug))
+  const hasEnglishAuthor = Boolean(authorProfile && collectAuthors(englishPosts, 'en').some((item) => item.slug === authorProfile.slug))
   if (tag && hasEnglishTag) {
     localeLinks.en = sitePath(`/tags/${tag.slug}/`)
     alternateLocaleLinks.en = localeLinks.en
@@ -178,6 +198,10 @@ export function resolveLocalizedRoute(
   } else if (category) {
     localeLinks.en = localizedSitePath('/categories/', otherLocale)
   }
+  if (authorProfile && hasEnglishAuthor) {
+    localeLinks.en = authorPath(authorProfile.slug, otherLocale)
+    alternateLocaleLinks.en = localeLinks.en
+  }
   if (pageEntry) {
     const englishPage = findPageCounterpart(publicPages, pageEntry, otherLocale)
     if (englishPage) {
@@ -185,7 +209,7 @@ export function resolveLocalizedRoute(
       alternateLocaleLinks.en = localeLinks.en
     }
   }
-  if (isSearch || isTags || isCategories || isAbout || isLinks) {
+  if (isSearch || isTags || isCategories || isAbout || isLinks || isMoments) {
     localeLinks.en = sitePath(path)
     alternateLocaleLinks.en = localeLinks.en
   }
@@ -199,15 +223,19 @@ export function resolveLocalizedRoute(
     posts,
     tags,
     categories,
+    authors,
     tag,
     category,
+    authorProfile,
     isSearch,
     isTags,
     isCategories,
     isAbout,
     isLinks,
+    isMoments,
     isNotFound,
     aboutPage,
+    linksPage,
     pageEntry,
     post,
     isAlias,

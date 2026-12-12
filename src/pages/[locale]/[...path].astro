@@ -4,24 +4,29 @@ import BaseLayout from '../../layouts/BaseLayout.astro'
 import PostCard from '../../components/PostCard.astro'
 import SearchIsland from '../../islands/SearchIsland.vue'
 import FriendLinks from '../../components/FriendLinks.astro'
+import MomentsView from '../../components/MomentsView.astro'
 import AboutShowcase from '../../components/AboutShowcase.astro'
 import ArticleDetailView from '../../components/ArticleDetailView.astro'
 import PageDetailView from '../../components/PageDetailView.astro'
-import { config } from '../../lib/config'
+import Sidebar from '../../components/Sidebar.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import { config, nonDefaultLocales } from '../../lib/config'
 import { resolveAuthorName } from '../../lib/content'
-import { messagesFor } from '../../lib/i18n'
+import { localeSegments, messagesFor, type AuroraLocale } from '../../lib/i18n'
 import { collectLocalizedStaticPaths, resolveLocalizedRoute } from '../../lib/localized-route'
+import { ogCardPathForPost } from '../../lib/og-card'
 import { categoryPath, localizedSitePath, tagPath } from '../../lib/routing'
 import { isDemoBuild } from '../../lib/showcase'
 
 export async function getStaticPaths() {
-  const locale = 'zh-CN' as const
   const [allPosts, allPages] = await Promise.all([getCollection('posts'), getCollection('pages')])
-  const paths = collectLocalizedStaticPaths(allPosts, allPages, locale)
-  return paths.map((path) => ({ params: { locale: 'cn', path }, props: { locale } }))
+  return nonDefaultLocales().flatMap((locale) => {
+    const paths = collectLocalizedStaticPaths(allPosts, allPages, locale)
+    return paths.map((path) => ({ params: { locale: localeSegments[locale], path }, props: { locale } }))
+  })
 }
 
-const locale = 'zh-CN' as const
+const { locale = 'zh-CN' } = Astro.props as { locale: AuroraLocale }
 const messages = messagesFor(locale)
 const [allPosts, allPages] = await Promise.all([getCollection('posts'), getCollection('pages')])
 const route = resolveLocalizedRoute(Astro.params.path, allPosts, allPages, Astro.site, locale)
@@ -39,19 +44,31 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
   </BaseLayout>
 ) : route.isTags ? (
   <BaseLayout title={`${messages.tags} · ${config.site.title}`} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
-    <section class="taxonomy-page"><p class="eyebrow">{messages.taxonomy}</p><h1 class="page-heading">{messages.tags}</h1><div class="tag-cloud">{route.tags.map((item) => <a href={tagPath(item.name, locale)}>{item.name}<sup>{item.posts.length}</sup></a>)}</div></section>
+    <section class="taxonomy-page"><Breadcrumbs items={[{ label: messages.tags }]} locale={locale} /><p class="eyebrow">{messages.taxonomy}</p><h1 class="page-heading">{messages.tags}</h1><div class="tag-cloud">{route.tags.map((item) => <a href={tagPath(item.name, locale)}>{item.name}<sup>{item.posts.length}</sup></a>)}</div></section>
   </BaseLayout>
 ) : route.tag ? (
   <BaseLayout title={`${route.tag.name} · ${messages.tags}`} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
-    <section class="taxonomy-page"><p class="eyebrow">{messages.tag}</p><h1 class="page-heading">{route.tag.name}</h1><div class="post-grid">{route.tag.posts.map((entry) => <PostCard post={entry} locale={locale} />)}</div></section>
+    <section class="taxonomy-page"><Breadcrumbs items={[{ label: messages.tags, href: localizedSitePath('/tags/', locale) }, { label: route.tag.name }]} locale={locale} /><p class="eyebrow">{messages.tag}</p><h1 class="page-heading">{route.tag.name}</h1><div class="post-grid">{route.tag.posts.map((entry) => <PostCard post={entry} locale={locale} />)}</div></section>
   </BaseLayout>
 ) : route.isCategories ? (
   <BaseLayout title={`${messages.categories} · ${config.site.title}`} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
-    <section class="taxonomy-page"><p class="eyebrow">{messages.taxonomy}</p><h1 class="page-heading">{messages.categories}</h1><div class="category-cloud">{route.categories.map((item) => <a href={categoryPath(item.name, locale)}><strong>{item.name}</strong><span>{item.posts.length} {messages.articles}</span></a>)}</div></section>
+    <section class="taxonomy-page"><Breadcrumbs items={[{ label: messages.categories }]} locale={locale} /><p class="eyebrow">{messages.taxonomy}</p><h1 class="page-heading">{messages.categories}</h1><div class="category-cloud">{route.categories.map((item) => <a href={categoryPath(item.name, locale)}><strong>{item.name}</strong><span>{item.posts.length} {item.posts.length === 1 ? messages.article : messages.articles}</span></a>)}</div></section>
   </BaseLayout>
 ) : route.category ? (
   <BaseLayout title={`${route.category.name} · ${messages.categories}`} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
-    <section class="taxonomy-page"><p class="eyebrow">{messages.category}</p><h1 class="page-heading">{route.category.name}</h1><div class="post-grid">{route.category.posts.map((entry) => <PostCard post={entry} locale={locale} />)}</div></section>
+    <section class="taxonomy-page"><Breadcrumbs items={[{ label: messages.categories, href: localizedSitePath('/categories/', locale) }, { label: route.category.name }]} locale={locale} /><p class="eyebrow">{messages.category}</p><h1 class="page-heading">{route.category.name}</h1><div class="post-grid">{route.category.posts.map((entry) => <PostCard post={entry} locale={locale} />)}</div></section>
+  </BaseLayout>
+) : route.authorProfile ? (
+  <BaseLayout title={`${route.authorProfile.name} · ${messages.author} · ${config.site.title}`} description={route.authorProfile.description || config.site.description} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
+    <section class="taxonomy-page">
+      <Breadcrumbs items={[{ label: messages.author }, { label: route.authorProfile.name }]} locale={locale} />
+      <p class="eyebrow">{messages.author}</p>
+      <h1 class="page-heading">{route.authorProfile.name}</h1>
+      <div class="main-grid">
+        <div class="article-list"><div class="post-grid">{route.authorProfile.posts.map((entry) => <PostCard post={entry} locale={locale} />)}</div></div>
+        <Sidebar posts={route.posts} locale={locale} activeAuthor={route.authorProfile} />
+      </div>
+    </section>
   </BaseLayout>
 ) : route.isAbout ? (
   <BaseLayout
@@ -68,7 +85,11 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
   </BaseLayout>
 ) : route.isLinks ? (
   <BaseLayout title={`${messages.links} · ${config.site.title}`} description={messages.linksDescription} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
-    <FriendLinks locale={locale} />
+    <FriendLinks locale={locale} linksPage={route.linksPage} canonicalPath={route.defaultCurrentPath} />
+  </BaseLayout>
+) : route.isMoments ? (
+  <BaseLayout title={`${messages.moments} · ${config.site.title}`} description={messages.momentsIntro} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
+    <MomentsView locale={locale} />
   </BaseLayout>
 ) : route.pageEntry ? (
   <BaseLayout title={`${route.pageEntry.data.title} · ${config.site.title}`} description={route.pageEntry.data.description} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
@@ -79,7 +100,7 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
     title={`${route.post.data.title} · ${config.site.title}`}
     description={route.description}
     canonicalPath={route.manifest.canonicalPath}
-    image={route.post.data.cover}
+    image={route.post.data.cover || (config.seo.autoOgImage ? ogCardPathForPost(route.post, locale) : undefined)}
     type="article"
     author={authorName}
     published={route.post.data.date}

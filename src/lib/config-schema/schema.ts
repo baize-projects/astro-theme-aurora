@@ -12,6 +12,7 @@ export const AuroraConfigSchema = inputSchema.transform((value) => ({
     avatar: value.site.avatar,
     logo: value.site.logo,
     language: value.site.language,
+    multiLanguage: value.site.multi_language,
     startedDate: value.site.started_date,
     url: value.site.url,
     base: value.site.base,
@@ -20,11 +21,38 @@ export const AuroraConfigSchema = inputSchema.transform((value) => ({
   theme: {
     feature: value.theme.feature,
     darkMode: value.theme.dark_mode,
+    viewTransitions: value.theme.view_transitions,
     profileShape: value.theme.profile_shape,
     gradient: [value.theme.gradient.color_1, value.theme.gradient.color_2, value.theme.gradient.color_3] as const,
   },
   menu: value.menu,
   socials: value.socials,
+  authors: value.authors,
+  article: {
+    relatedPosts: value.article.related_posts,
+    outdatedNotice: value.article.outdated_notice,
+    share: {
+      enabled: value.article.share.enabled,
+      copyMarkdown: value.article.share.copy_markdown,
+      aiSummary: value.article.share.ai_summary,
+      qrcode: value.article.share.qrcode,
+    },
+  },
+  sponsor: value.sponsor,
+  analytics: {
+    umami: {
+      enabled: value.analytics.umami.enabled,
+      scriptUrl: value.analytics.umami.script_url,
+      websiteId: value.analytics.umami.website_id,
+    },
+    plausible: {
+      enabled: value.analytics.plausible.enabled,
+      scriptUrl: value.analytics.plausible.script_url,
+      domain: value.analytics.plausible.domain,
+    },
+    cloudflare: value.analytics.cloudflare,
+  },
+  moments: value.moments,
   comments: {
     provider: value.comments.provider,
     enabled: value.comments.provider !== 'none',
@@ -62,8 +90,25 @@ export const AuroraConfigSchema = inputSchema.transform((value) => ({
       policeNumber: value.footer.beian.police_number, policeLink: value.footer.beian.police_link,
     },
   },
+  footerLinks: value.footer_links,
+  copyProtection: {
+    enabled: value.copy_protection.enabled,
+    author: value.copy_protection.author,
+    link: value.copy_protection.link,
+    license: value.copy_protection.license,
+  },
+  busuanzi: value.busuanzi,
+  shiki: value.shiki,
+  injects: {
+    headCss: value.injects.head_css,
+    scripts: value.injects.scripts,
+  },
   links: value.links,
-  seo: value.seo,
+  seo: {
+    keywords: value.seo.keywords,
+    autoOgImage: value.seo.auto_og_image,
+    llmsTxt: value.seo.llms_txt,
+  },
 }))
 
 export type AuroraConfigValue = z.infer<typeof AuroraConfigSchema>

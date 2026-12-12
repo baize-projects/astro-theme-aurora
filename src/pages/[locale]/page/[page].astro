@@ -3,19 +3,24 @@ import { getCollection } from 'astro:content'
 import BaseLayout from '../../../layouts/BaseLayout.astro'
 import PostCard from '../../../components/PostCard.astro'
 import Pagination from '../../../components/Pagination.astro'
-import { config } from '../../../lib/config'
+import { config, nonDefaultLocales } from '../../../lib/config'
 import { isLocale, isPublicPost } from '../../../lib/content'
-import { messagesFor, type AuroraLocale } from '../../../lib/i18n'
+import { localeSegments, messagesFor, type AuroraLocale } from '../../../lib/i18n'
 import { localizedSitePath } from '../../../lib/routing'
 import { paginate, selectHomePosts } from '../../../lib/posts'
 
 export async function getStaticPaths() {
-  const locale = 'zh-CN' as const
-  const posts = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, locale))
-  const selection = selectHomePosts(posts, config.theme.feature)
-  const pageSize = selection.mode === 'feature' ? 12 : 13
-  const pageCount = Math.ceil(selection.posts.length / pageSize)
-  return Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => ({ params: { locale: 'cn', page: String(index + 2) }, props: { locale, page: index + 2, pageCount, pageSize } }))
+  const allPosts = await getCollection('posts', isPublicPost)
+  return nonDefaultLocales().flatMap((locale) => {
+    const posts = allPosts.filter((post) => isLocale(post, locale))
+    const selection = selectHomePosts(posts, config.theme.feature)
+    const pageSize = selection.mode === 'feature' ? 12 : 13
+    const pageCount = Math.ceil(selection.posts.length / pageSize)
+    return Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => ({
+      params: { locale: localeSegments[locale], page: String(index + 2) },
+      props: { locale, page: index + 2, pageCount, pageSize },
+    }))
+  })
 }
 const { locale, page: pageNumber, pageCount, pageSize } = Astro.props as { locale: AuroraLocale; page: number; pageCount: number; pageSize: number }
 const allPublicPosts = await getCollection('posts', isPublicPost)
@@ -26,9 +31,9 @@ const englishPageSize = englishSelection.mode === 'feature' ? 12 : 13
 const englishPageCount = Math.ceil(englishSelection.posts.length / englishPageSize)
 const hasEnglishCounterpart = pageNumber <= englishPageCount
 const messages = messagesFor(locale)
-const localeLinks = {
+const localeLinks: Partial<Record<AuroraLocale, string>> = {
   en: hasEnglishCounterpart ? localizedSitePath(`/page/${pageNumber}/`, 'en') : localizedSitePath('/', 'en'),
-  'zh-CN': localizedSitePath(`/page/${pageNumber}/`, 'zh-CN'),
+  [locale]: localizedSitePath(`/page/${pageNumber}/`, locale),
 }
 ---
 <BaseLayout title={`${messages.latestArticles} ${pageNumber} · ${config.site.title}`} canonicalPath={localizedSitePath(`/page/${pageNumber}/`, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={hasEnglishCounterpart ? localeLinks : {}}>

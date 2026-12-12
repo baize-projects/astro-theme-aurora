@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { commentIdentity, commentIdentityAliases, type CommentProvider } from '../lib/comments'
 import { loadProviderClient, type CdnMode } from '../lib/comment-adapters'
+import type { AuroraLocale } from '../lib/i18n'
 import GiscusComment from './GiscusComment.vue'
 
 interface ProviderSettings { [key: string]: string | number | boolean | readonly string[] | undefined }
@@ -12,7 +13,7 @@ interface Props {
   canonicalPath: string
   legacyPath: string
   title: string
-  locale: 'en' | 'zh-CN'
+  locale: AuroraLocale
   cdnMode?: CdnMode
   settings: ProviderSettings
   labels: Labels

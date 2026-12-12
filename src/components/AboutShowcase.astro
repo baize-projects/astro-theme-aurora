@@ -1,4 +1,5 @@
 ---
+import Breadcrumbs from './Breadcrumbs.astro'
 import { localizedSitePath } from '../lib/routing'
 import { isDemoBuild } from '../lib/showcase'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
@@ -7,23 +8,28 @@ interface Props { locale?: AuroraLocale }
 const { locale = 'en' } = Astro.props
 const messages = messagesFor(locale)
 const english = locale === 'en'
+const traditional = locale === 'zh-TW'
 const demo = isDemoBuild()
 ---
 <article class="article-shell about-showcase">
-  <header class="article-header"><p class="eyebrow">Aurora / {messages.about}</p><h1 class="article-title">{english ? 'About Aurora 3' : '关于 Aurora 3'}</h1></header>
+  <header class="article-header">
+    <Breadcrumbs items={[{ label: messages.about }]} locale={locale} />
+    <p class="eyebrow">Aurora / {messages.about}</p>
+    <h1 class="article-title">{english ? 'About Aurora 3' : traditional ? '關於 Aurora 3' : '关于 Aurora 3'}</h1>
+  </header>
   <div class="post-html">
     <p class="lead">{messages.aboutIntro}</p>
-    <h2>{english ? 'A static-first migration' : '静态优先的迁移'}</h2>
-    <p>{english ? 'Aurora 3 moves routing, content collections, SEO, archives, taxonomy, RSS, sitemap, and Pagefind indexing into Astro build time. The generated article is ordinary HTML: it remains useful with JavaScript disabled and deploys cleanly to static hosting.' : 'Aurora 3 将路由、内容集合、SEO、归档、分类、RSS、Sitemap 和 Pagefind 索引交给 Astro 在构建期完成。生成的文章就是普通 HTML，即使关闭 JavaScript 也保持可读，并且可以直接部署到静态托管。'}</p>
-    <h2>{english ? 'Rich Markdown, carefully bounded' : '丰富但有边界的 Markdown'}</h2>
-    <p>{english ? 'The single Astro → Remark → Rehype → Shiki pipeline supports CommonMark, GFM tables and tasks, Aurora containers, syntax highlighting, raw HTML media, and build-time KaTeX math. Vue islands are reserved for search, comments, lightbox, code copy, theme, mobile navigation, and Dia.' : '单一的 Astro → Remark → Rehype → Shiki 管线支持 CommonMark、GFM 表格与任务列表、Aurora 容器、代码高亮、媒体 HTML 和构建期 KaTeX 数学公式。Vue island 只负责搜索、评论、灯箱、代码复制、主题、移动菜单和 Dia。'}</p>
-    {demo && <><h2>{english ? 'Explore the project' : '探索项目'}</h2>
+    <h2>{english ? 'A static-first migration' : traditional ? '靜態優先的遷移' : '静态优先的迁移'}</h2>
+    <p>{english ? 'Aurora 3 moves routing, content collections, SEO, archives, taxonomy, RSS, sitemap, and Pagefind indexing into Astro build time. The generated article is ordinary HTML: it remains useful with JavaScript disabled and deploys cleanly to static hosting.' : traditional ? 'Aurora 3 將路由、內容集合、SEO、歸檔、分類、RSS、Sitemap 與 Pagefind 索引交給 Astro 在建置期完成。產生的文章就是普通 HTML，即使關閉 JavaScript 也保持可讀，並且可以直接部署到靜態託管。' : 'Aurora 3 将路由、内容集合、SEO、归档、分类、RSS、Sitemap 和 Pagefind 索引交给 Astro 在构建期完成。生成的文章就是普通 HTML，即使关闭 JavaScript 也保持可读，并且可以直接部署到静态托管。'}</p>
+    <h2>{english ? 'Rich Markdown, carefully bounded' : traditional ? '豐富但有邊界的 Markdown' : '丰富但有边界的 Markdown'}</h2>
+    <p>{english ? 'The single Astro → Remark → Rehype → Shiki pipeline supports CommonMark, GFM tables and tasks, Aurora containers, syntax highlighting, raw HTML media, and build-time KaTeX math. Vue islands are reserved for search, comments, lightbox, code copy, theme, mobile navigation, and Dia.' : traditional ? '單一的 Astro → Remark → Rehype → Shiki 管線支援 CommonMark、GFM 表格與任務清單、Aurora 容器、程式碼高亮、媒體 HTML 與建置期 KaTeX 數學公式。Vue island 只負責搜尋、留言、燈箱、程式碼複製、主題、行動選單與 Dia。' : '单一的 Astro → Remark → Rehype → Shiki 管线支持 CommonMark、GFM 表格与任务列表、Aurora 容器、代码高亮、媒体 HTML 和构建期 KaTeX 数学公式。Vue island 只负责搜索、评论、灯箱、代码复制、主题、移动菜单和 Dia。'}</p>
+    {demo && <><h2>{english ? 'Explore the project' : traditional ? '探索專案' : '探索项目'}</h2>
     <ul>
-      <li><a href="https://github.com/yanpuzhen/astro-theme-aurora">{english ? 'Source repository' : '源代码仓库'}</a></li>
-      <li><a href={`https://yanpuzhen.github.io/astro-theme-aurora/${english ? '' : 'cn/'}`}>{english ? 'Documentation' : '中文文档'}</a></li>
-      <li><a href="https://github.com/yanpuzhen/astro-theme-aurora/blob/main/LICENSE">{english ? 'License and attribution' : '许可证与署名'}</a></li>
-      <li><a href={localizedSitePath('/links/', locale)}>{english ? 'Curated project links' : '项目与资源链接'}</a></li>
+      <li><a href="https://github.com/yanpuzhen/astro-theme-aurora">{english ? 'Source repository' : traditional ? '原始碼倉庫' : '源代码仓库'}</a></li>
+      <li><a href={`https://yanpuzhen.github.io/astro-theme-aurora/${english ? '' : 'cn/'}`}>{english ? 'Documentation' : traditional ? '中文文件' : '中文文档'}</a></li>
+      <li><a href="https://github.com/yanpuzhen/astro-theme-aurora/blob/main/LICENSE">{english ? 'License and attribution' : traditional ? '授權與署名' : '许可证与署名'}</a></li>
+      <li><a href={localizedSitePath('/links/', locale)}>{english ? 'Curated project links' : traditional ? '專案與資源連結' : '项目与资源链接'}</a></li>
     </ul>
-    <p>{english ? 'The Demo identity is intentionally Aurora Demo: its profile, comment examples, footer counters, links, and started date are deterministic showcase fixtures, never production analytics or personal biography.' : 'Demo 使用 Aurora Demo 作为明确身份：Profile、评论示例、Footer 计数、链接和开始日期都是确定性的展示 fixture，不代表生产分析数据或真实个人简介。'}</p></>}
+    <p>{english ? 'The Demo identity is intentionally Aurora Demo: its profile, comment examples, footer counters, links, and started date are deterministic showcase fixtures, never production analytics or personal biography.' : traditional ? 'Demo 使用 Aurora Demo 作為明確身份：Profile、留言範例、Footer 計數、連結與開始日期都是確定性的展示 fixture，不代表生產分析資料或真實個人簡介。' : 'Demo 使用 Aurora Demo 作为明确身份：Profile、评论示例、Footer 计数、链接和开始日期都是确定性的展示 fixture，不代表生产分析数据或真实个人简介。'}</p></>}
   </div>
 </article>

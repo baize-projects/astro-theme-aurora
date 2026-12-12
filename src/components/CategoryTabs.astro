@@ -1,6 +1,7 @@
 ---
 import { categoryPath, pagePath } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
+import CategoryTabsIsland from '../islands/CategoryTabsIsland.vue'
 
 interface Category { name: string; count: number }
 interface Props { categories: Category[]; active?: string; locale?: AuroraLocale; totalCount?: number }
@@ -10,11 +11,14 @@ const messages = messagesFor(locale)
 const allCount = totalCount ?? categories.reduce((sum, item) => sum + item.count, 0)
 ---
 
-<nav class="category-tabs" aria-label={messages.categories}>
-  <a class:list={{ active: active === '' }} class="category-tab category-tab--all" href={pagePath(1, locale)}>{messages.all} <span>{allCount}</span></a>
-  {categories.map((category) => (
-    <a class:list={{ active: active === category.name }} class="category-tab" href={categoryPath(category.name, locale)}>
-      {category.name} <span>{category.count}</span>
-    </a>
-  ))}
-</nav>
+<div class="category-tabs-shell">
+  <nav class="category-tabs" aria-label={messages.categories}>
+    <a data-category="" class:list={{ active: active === '' }} class="category-tab category-tab--all" href={pagePath(1, locale)}>{messages.all} <span>{allCount}</span></a>
+    {categories.map((category) => (
+      <a data-category={category.name} class:list={{ active: active === category.name }} class="category-tab" href={categoryPath(category.name, locale)}>
+        {category.name} <span>{category.count}</span>
+      </a>
+    ))}
+  </nav>
+  <CategoryTabsIsland client:idle expandLabel={messages.expandCategories} collapseLabel={messages.collapseCategories} />
+</div>

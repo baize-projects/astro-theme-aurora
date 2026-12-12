@@ -1,18 +1,28 @@
 ---
-import { config, menuFor } from '../lib/config'
+import { activeLocales, config, menuFor } from '../lib/config'
 import { localizedSitePath, publicAssetPath, withoutBase } from '../lib/routing'
 import ThemeIsland from '../islands/ThemeIsland.vue'
 import MobileMenuIsland from '../islands/MobileMenuIsland.vue'
 import SearchIsland from '../islands/SearchIsland.vue'
+import ScrollProgressIsland from '../islands/ScrollProgressIsland.vue'
 import LocaleSwitcher from './LocaleSwitcher.astro'
+import Icon from './Icon.astro'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
-interface Props { locale?: AuroraLocale; localeLinks?: Record<AuroraLocale, string> }
-const { locale = config.site.language, localeLinks = { en: localizedSitePath('/', 'en'), 'zh-CN': localizedSitePath('/', 'zh-CN') } } = Astro.props
+interface Props { locale?: AuroraLocale; localeLinks?: Partial<Record<AuroraLocale, string>> }
+const {
+  locale = config.site.language,
+  localeLinks = {
+    en: localizedSitePath('/', 'en'),
+    'zh-CN': localizedSitePath('/', 'zh-CN'),
+    'zh-TW': localizedSitePath('/', 'zh-TW'),
+  },
+} = Astro.props
 const currentPath = withoutBase(Astro.url.pathname)
 const menu = menuFor(locale)
+const locales = activeLocales()
+const showLanguageSwitcher = config.site.multiLanguage && locales.length > 1
 const messages = messagesFor(locale)
-const isExternal = (href: string) => /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)
 const logoSrc = config.site.logo ? publicAssetPath(config.site.logo) : ''
 const brandSubtitle = config.site.subtitle || 'AURORA 3.0'
 ---
@@ -23,15 +33,59 @@ const brandSubtitle = config.site.subtitle || 'AURORA 3.0'
       <span><strong>{config.site.author}</strong><small>{brandSubtitle}</small></span>
     </a>
     <nav class="desktop-navigation" aria-label={messages.primaryNavigation}>
-      {menu.map((item) => (
-        <a data-menu={item.label} class:list={{ active: !isExternal(item.href) && currentPath === withoutBase(item.href) }} href={item.href}>{item.label}</a>
+      {menu.map((item) => item.children.length === 0 ? (
+        <a
+          data-menu={item.label}
+          class:list={{ active: !item.external && Boolean(item.href) && currentPath === withoutBase(item.href) }}
+          href={item.href}
+          target={item.external ? '_blank' : undefined}
+          rel={item.external ? 'noopener noreferrer' : undefined}
+        >{item.label}</a>
+      ) : (
+        <div class="nav-dropdown">
+          {item.href ? (
+            <a
+              data-menu={item.label}
+              class:list={['nav-dropdown__trigger', { active: !item.external && currentPath === withoutBase(item.href) }]}
+              href={item.href}
+              target={item.external ? '_blank' : undefined}
+              rel={item.external ? 'noopener noreferrer' : undefined}
+            ><span>{item.label}</span><Icon name="chevron" /></a>
+          ) : (
+            <button type="button" class="nav-dropdown__trigger" data-menu={item.label}>
+              <span>{item.label}</span><Icon name="chevron" />
+            </button>
+          )}
+          <div class="nav-dropdown__menu">
+            {item.children.map((child) => (
+              <a
+                href={child.href}
+                class:list={{ active: !child.external && currentPath === withoutBase(child.href) }}
+                target={child.external ? '_blank' : undefined}
+                rel={child.external ? 'noopener noreferrer' : undefined}
+              >{child.label}</a>
+            ))}
+          </div>
+        </div>
       ))}
     </nav>
     <div class="header-controls">
       <SearchIsland client:load overlay base={import.meta.env.BASE_URL} searchHref={localizedSitePath('/search/', locale)} locale={locale} messages={messages} />
-      <LocaleSwitcher locale={locale} links={localeLinks} label={messages.language} switchTo={messages.switchTo} />
+      {showLanguageSwitcher && <LocaleSwitcher locale={locale} locales={locales} links={localeLinks} label={messages.language} switchTo={messages.switchTo} />}
+      <ScrollProgressIsland client:idle backToTopLabel={messages.backToTop} progressLabel={messages.readingProgress} />
       <ThemeIsland client:load messages={messages} />
     </div>
-    <MobileMenuIsland client:load menu={menu} logo={logoSrc} brandName={config.site.author} brandSubtitle={brandSubtitle} locale={locale} localeLinks={localeLinks} messages={messages} />
+    <MobileMenuIsland
+      client:load
+      menu={menu}
+      logo={logoSrc}
+      brandName={config.site.author}
+      brandSubtitle={brandSubtitle}
+      locale={locale}
+      locales={locales}
+      showLanguageSwitcher={showLanguageSwitcher}
+      localeLinks={localeLinks}
+      messages={messages}
+    />
   </div>
 </header>

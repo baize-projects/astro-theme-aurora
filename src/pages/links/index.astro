@@ -1,13 +1,18 @@
 ---
+import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import FriendLinks from '../../components/FriendLinks.astro'
-import { config } from '../../lib/config'
-import { messagesFor } from '../../lib/i18n'
+import { activeLocales, config } from '../../lib/config'
+import { findLinksPage } from '../../lib/localized-route'
+import { messagesFor, type AuroraLocale } from '../../lib/i18n'
 import { localizedSitePath } from '../../lib/routing'
+import { isDemoBuild } from '../../lib/showcase'
 
 const messages = messagesFor('en')
-const localeLinks = { en: localizedSitePath('/links/', 'en'), 'zh-CN': localizedSitePath('/links/', 'zh-CN') }
+const pages = await getCollection('pages')
+const linksPage = !isDemoBuild() ? findLinksPage(pages, 'en') : undefined
+const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/links/', item)])) as Partial<Record<AuroraLocale, string>>
 ---
 <BaseLayout title={`${messages.links} · ${config.site.title}`} description={messages.linksDescription} canonicalPath="/links/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
-  <FriendLinks locale="en" />
+  <FriendLinks locale="en" linksPage={linksPage} canonicalPath="/links/" />
 </BaseLayout>

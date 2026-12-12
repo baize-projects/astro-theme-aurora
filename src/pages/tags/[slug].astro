@@ -2,10 +2,10 @@
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PostCard from '../../components/PostCard.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
 import { collectTags } from '../../lib/taxonomy'
-import { isPublicPost } from '../../lib/content'
+import { isLocale, isPublicPost } from '../../lib/content'
 import { localizedSitePath, tagPath } from '../../lib/routing'
-import { isLocale } from '../../lib/content'
 import { messagesFor } from '../../lib/i18n'
 export async function getStaticPaths() {
   const entries = (await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, 'en'))
@@ -19,7 +19,9 @@ const chineseCounterpart = chineseTags.some((item) => item.slug === tag.slug)
 const localeLinks = { en: tagPath(tag.name, locale), 'zh-CN': chineseCounterpart ? tagPath(tag.name, 'zh-CN') : localizedSitePath('/tags/', 'zh-CN') }
 ---
 <BaseLayout title={`${tag.name} · ${messages.tags}`} canonicalPath={tagPath(tag.name, locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={chineseCounterpart ? localeLinks : {}}>
-  <section class="taxonomy-page"><p class="eyebrow">{messages.tag}</p><h1 class="page-heading">{tag.name}</h1>
+  <section class="taxonomy-page">
+    <Breadcrumbs items={[{ label: messages.tags, href: localizedSitePath('/tags/', locale) }, { label: tag.name }]} locale={locale} />
+    <p class="eyebrow">{messages.tag}</p><h1 class="page-heading">{tag.name}</h1>
     <div class="post-grid">{tag.posts.map((post) => <PostCard post={post} locale={locale} />)}</div>
   </section>
 </BaseLayout>

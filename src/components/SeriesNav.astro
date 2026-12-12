@@ -1,0 +1,44 @@
+---
+import type { SeriesGroup } from '../lib/series'
+import { postPath } from '../lib/routing'
+import { messagesFor, type AuroraLocale } from '../lib/i18n'
+
+interface Props {
+  series: SeriesGroup
+  locale: AuroraLocale
+}
+
+const { series, locale } = Astro.props
+const messages = messagesFor(locale)
+const progressText = messages.seriesProgress
+  .replace('{current}', String(series.currentIndex + 1))
+  .replace('{total}', String(series.items.length))
+---
+
+<section class="series-card" aria-label={`${messages.series}: ${series.name}`}>
+  <details open={series.items.length <= 6}>
+    <summary class="series-card__header">
+      <div class="series-card__title-group">
+        <span class="series-card__eyebrow">{messages.series}</span>
+        <strong>{series.name}</strong>
+      </div>
+      <span class="series-card__badge">{progressText}</span>
+    </summary>
+    <ol class="series-card__list">
+      {series.items.map((entry, index) => {
+        const isCurrent = index === series.currentIndex
+        const orderLabel = String(index + 1).padStart(2, '0')
+        return (
+          <li class:list={{ active: isCurrent }}>
+            <span class="series-card__index" aria-hidden="true">{orderLabel}</span>
+            {isCurrent ? (
+              <span class="series-card__current" aria-current="page">{entry.data.title}</span>
+            ) : (
+              <a href={postPath(entry, { locale })}>{entry.data.title}</a>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  </details>
+</section>

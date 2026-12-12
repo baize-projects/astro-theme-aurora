@@ -5,6 +5,7 @@ import ArticleDetailView from '../components/ArticleDetailView.astro'
 import { config } from '../lib/config'
 import { isLocale, isPublicPost, resolveAuthorName, translationFor } from '../lib/content'
 import { excerptFor, previousNext, selectHomePosts } from '../lib/posts'
+import { ogCardPathForPost } from '../lib/og-card'
 import { assertNoRouteCollisions, postPath, postAliases, publicAssetPath, resolvePostPath, routeManifestEntry, sitePath } from '../lib/routing'
 import type { AuroraLocale } from '../lib/i18n'
 
@@ -28,13 +29,13 @@ const publicEntries = publicAllPosts.filter((entry) => isLocale(entry, 'en'))
 const { previous, next } = previousNext(selectHomePosts(publicEntries, config.theme.feature).posts, post)
 const manifest = routeManifestEntry(post)
 const counterpart = translationFor(publicAllPosts, post, 'zh-CN')
-const localeLinks: Record<AuroraLocale, string> = {
+const localeLinks: Partial<Record<AuroraLocale, string>> = {
   en: sitePath(manifest.canonicalPath),
   'zh-CN': counterpart ? postPath(counterpart, { locale: 'zh-CN' }) : sitePath('/cn/'),
 }
 const alternateLocaleLinks = counterpart ? localeLinks : {}
 const description = post.data.description || excerptFor(post)
-const image = post.data.cover
+const image = post.data.cover || (config.seo.autoOgImage ? ogCardPathForPost(post, 'en') : undefined)
 const authorName = resolveAuthorName(post.data.author, config.site.author)
 const jsonLd = {
   '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.data.title, description,

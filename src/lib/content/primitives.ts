@@ -28,12 +28,19 @@ export function categorySlug(value: string): string {
 }
 
 export function excerptFromBody(body: string, limit = 160): string {
-  const text = body.replace(/```[\s\S]*?```/g, ' ')
+  const text = body
+    .replace(/```[\s\S]*?```/g, ' ')
     .replace(/~~~[\s\S]*?~~~/g, ' ')
     .replace(/<(script|style|iframe)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[#>*_`~]/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^[ \t]*:::(?:[a-z]+(?:[ \t]+[^\n]*)?)?[ \t]*$/gim, ' ')
+    .replace(/^[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*:?-+:?[ \t]*\|?[ \t]*$/gm, ' ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, ' ')
+    .replace(/[#>*_`~|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   return text.length > limit ? `${text.slice(0, limit).trimEnd()}…` : text
 }
 
@@ -48,6 +55,7 @@ export function countWords(body: string): number {
     .replace(/<[^>]*>/g, ' ')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/gi, ' ')
     .replace(/[#>*_`~|]/g, ' ')
   const cjk = stripped.match(CJK_PATTERN)?.length ?? 0
   const nonCjk = stripped.replace(CJK_PATTERN, ' ').trim()
@@ -61,4 +69,19 @@ export function readingMinutes(body: string): number {
 
 export function hasCodeBlocks(body: string): boolean {
   return /```|~~~|<pre\b|^(?: {4}|\t)\S/m.test(body)
+}
+
+export function sanitizeMarkdownForShare(body: string): string {
+  if (!body) return ''
+  return body
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<script\b[^>]*\/?>/gi, '')
+    .replace(/<iframe\b[\s\S]*?<\/iframe\s*>/gi, '')
+    .replace(/<iframe\b[^>]*\/?>/gi, '')
+    .replace(/<object\b[\s\S]*?<\/object\s*>/gi, '')
+    .replace(/<embed\b[^>]*\/?>/gi, '')
+    .replace(/\s+\bon[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(?:javascript|vbscript)\s*:[^\s"')>]*/gi, '#')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }

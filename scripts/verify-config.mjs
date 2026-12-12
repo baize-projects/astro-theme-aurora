@@ -282,6 +282,122 @@ comments:
   assert.ok(ignoredEnvWarnings.every((warning) => !warning.includes(sentinel)))
   assert.doesNotMatch(JSON.stringify(ignoredEnv), new RegExp(sentinel))
 
+  const ported = load(`
+site:
+  language: zh_TW
+  multiLanguage: false
+i18n:
+  default_locale: en
+  locales: [en, zh-CN, zh-TW]
+menu:
+  Home: true
+  Guestbook: /page/guestbook/
+  Projects:
+    i18n:
+      en: Projects
+      cn: 项目
+      tw: 專案
+    children:
+      - name: Aurora
+        url: https://github.com/yanpuzhen/astro-theme-aurora
+socials:
+  weibo: https://weibo.com/example
+  zhihu: https://zhihu.com/people/example
+  bilibili: https://space.bilibili.com/1
+  juejin: https://juejin.cn/user/1
+  email: mailto:hello@example.com
+authors:
+  tridiamond:
+    nick: TriDiamond
+    avatar: /avatar.png
+    description: Theme creator
+    socials:
+      twitter: https://x.com/example
+plugins:
+  copy_protection:
+    enable: true
+  busuanzi:
+    enable: true
+footer_links:
+  data:
+    - name: Community
+      links:
+        - name: Astro
+          url: https://astro.build
+shiki:
+  theme: dracula
+  lineNumbers: true
+injects:
+  headCss: [/custom.css]
+  script: /custom.js
+`)
+  assert.equal(ported.site.language, 'zh-TW')
+  assert.equal(ported.site.multiLanguage, false)
+  assert.deepEqual(ported.i18n.locales, ['en', 'zh-CN', 'zh-TW'])
+  assert.equal(ported.menu.custom.length, 2)
+  assert.equal(ported.menu.custom[0].href, '/page/guestbook/')
+  assert.equal(ported.menu.custom[1].children[0].href, 'https://github.com/yanpuzhen/astro-theme-aurora')
+  assert.deepEqual(ported.socials.map((item) => item.icon), ['weibo', 'zhihu', 'bilibili', 'juejin', 'mail'])
+  assert.equal(ported.authors.tridiamond.name, 'TriDiamond')
+  assert.equal(ported.authors.tridiamond.socials[0].icon, 'twitter')
+  assert.equal(ported.copyProtection.enabled, true)
+  assert.equal(ported.busuanzi.enabled, true)
+  assert.equal(ported.footerLinks[0].title, 'Community')
+  assert.equal(ported.footerLinks[0].links[0].href, 'https://astro.build')
+  assert.equal(ported.shiki.theme, 'dracula')
+  assert.deepEqual(ported.injects.headCss, ['/custom.css'])
+  assert.deepEqual(ported.injects.scripts, ['/custom.js'])
+  throwsWith(() => load('injects:\n  scripts: [https://evil.example/x.js]\n'), /injects\.scripts\.0/)
+
+  const modern = load(`
+theme:
+  view_transitions: false
+menu:
+  moments: true
+article:
+  related_posts:
+    enabled: true
+    count: 4
+  outdated_notice:
+    enabled: true
+    days: 180
+  share:
+    enabled: true
+    copy_markdown: true
+    ai_summary: true
+    qrcode: true
+sponsor:
+  enabled: true
+  message: Buy me a coffee
+  methods:
+    - name: WeChat
+      qr: /wechat.png
+      color: '#07c160'
+analytics:
+  umami:
+    enabled: true
+    script_url: https://analytics.example/script.js
+    website_id: site-123
+moments:
+  - date: '2026-12-12'
+    mood: '✨'
+    content: Shipping modern blog features!
+    tags: [astro, aurora]
+seo:
+  auto_og_image: true
+  llms_txt: true
+`)
+  assert.equal(modern.theme.viewTransitions, false)
+  assert.equal(modern.menu.moments, true)
+  assert.equal(modern.article.relatedPosts.count, 4)
+  assert.equal(modern.article.outdatedNotice.days, 180)
+  assert.equal(modern.sponsor.enabled, true)
+  assert.equal(modern.sponsor.methods[0].name, 'WeChat')
+  assert.equal(modern.analytics.umami.websiteId, 'site-123')
+  assert.equal(modern.moments[0].mood, '✨')
+  assert.equal(modern.seo.autoOgImage, true)
+  assert.equal(modern.seo.llmsTxt, true)
+
   const envExample = readFileSync('.env.example', 'utf8')
   const exampleConfig = readFileSync('_config.yml', 'utf8')
   assert.doesNotMatch(envExample, /CLIENT_SECRET|clientSecret|client_secret/i)

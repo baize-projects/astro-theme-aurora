@@ -6,14 +6,19 @@ import Pagination from '../../components/Pagination.astro'
 import Feature from '../../components/Feature.astro'
 import CategoryTabs from '../../components/CategoryTabs.astro'
 import Sidebar from '../../components/Sidebar.astro'
-import { config } from '../../lib/config'
+import { activeLocales, config, nonDefaultLocales } from '../../lib/config'
 import { isLocale } from '../../lib/content'
-import { messagesFor, type AuroraLocale } from '../../lib/i18n'
+import { localeSegments, messagesFor, type AuroraLocale } from '../../lib/i18n'
 import { localizedSitePath } from '../../lib/routing'
 import { collectCategories } from '../../lib/taxonomy'
 import { paginate, publicPosts, selectHomePosts } from '../../lib/posts'
 
-export function getStaticPaths() { return [{ params: { locale: 'cn' }, props: { locale: 'zh-CN' as AuroraLocale } }] }
+export function getStaticPaths() {
+  return nonDefaultLocales().map((locale) => ({
+    params: { locale: localeSegments[locale] },
+    props: { locale },
+  }))
+}
 const { locale } = Astro.props as { locale: AuroraLocale }
 const messages = messagesFor(locale)
 const allPosts = (await getCollection('posts')).filter((post) => isLocale(post, locale))
@@ -24,7 +29,7 @@ const page = paginate(selection.posts, 1, pageSize)
 const featureIds = new Set(selection.features.map((post) => post.id))
 const categories = collectCategories(visiblePosts).map((item) => ({ name: item.name, count: item.posts.length }))
 const currentPath = localizedSitePath('/', locale)
-const localeLinks = { en: localizedSitePath('/', 'en'), 'zh-CN': localizedSitePath('/', 'zh-CN') }
+const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/', item)])) as Partial<Record<AuroraLocale, string>>
 ---
 
 <BaseLayout title={`${config.site.title} · ${messages.home}`} description={config.site.description} canonicalPath={currentPath} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>

@@ -7,6 +7,11 @@ export interface AuthorData {
   socials: Record<string, string | Record<string, string>>
 }
 
+export interface PageNavbarItem {
+  label: string
+  href: string
+}
+
 export interface NormalizedPostData {
   title: string
   date: Date
@@ -27,6 +32,10 @@ export interface NormalizedPostData {
   legacyUid: string
   legacyPermalinks: string[]
   photos: string[]
+  navbar: PageNavbarItem[]
+  series?: string
+  seriesOrder?: number
+  outdatedNotice?: boolean
   toc: boolean | string
   comments: boolean
   commentId?: string
@@ -48,6 +57,8 @@ export const KNOWN_FIELDS = new Set([
   'title', 'date', 'updated', 'tags', 'categories', 'cover', 'description', 'excerpt',
   'abstracts', 'preview', 'keywords', 'author', 'feature', 'sticky', 'pinned', 'slug',
   'permalink', 'permalinkMode', 'uid', 'legacyUid', 'legacyPermalink', 'legacyPermalinks',
-  'aliases', 'photos', 'toc', 'comment', 'comments', 'commentId', 'commentPath', 'lang', 'translationKey',
-  'hidden', 'published', 'draft', 'rawHtml', 'allowHtml', 'type', 'categoryMode', 'data', 'demo', 'rss', 'sitemap',
+  'aliases', 'photos', 'navbar', 'series', 'seriesOrder', 'series_order', 'outdatedNotice', 'outdated_notice',
+  'toc', 'comment', 'comments', 'commentId', 'commentPath',
+  'lang', 'translationKey', 'hidden', 'published', 'draft', 'rawHtml', 'allowHtml',
+  'type', 'categoryMode', 'data', 'demo', 'rss', 'sitemap',
 ])

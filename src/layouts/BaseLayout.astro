@@ -1,10 +1,13 @@
 ---
 import '../styles/global.css'
 import 'katex/dist/katex.min.css'
+import { ClientRouter } from 'astro:transitions'
 import Header from '../components/Header.astro'
 import Footer from '../components/Footer.astro'
 import DiaIsland from '../islands/DiaIsland.vue'
-import { config } from '../lib/config'
+import CopyProtectionIsland from '../islands/CopyProtectionIsland.vue'
+import AnalyticsIsland from '../islands/AnalyticsIsland.vue'
+import { activeLocales, config } from '../lib/config'
 import { assetPath, localizedSitePath, publicAssetPath, sitePath, withoutBase } from '../lib/routing'
 import { defaultLocale, messagesFor, normalizeLocale, type AuroraLocale } from '../lib/i18n'
 
@@ -18,12 +21,15 @@ const locale = normalizeLocale(lang)
 const messages = messagesFor(locale)
 const path = canonicalPath ? withoutBase(canonicalPath) : withoutBase(Astro.url.pathname)
 const canonical = new URL(sitePath(path), Astro.site)
-const switchLinks = {
+const switchLinks: Record<AuroraLocale, string> = {
   en: localeLinks?.en || localizedSitePath(path, defaultLocale),
   'zh-CN': localeLinks?.['zh-CN'] || localizedSitePath(path, 'zh-CN'),
+  'zh-TW': localeLinks?.['zh-TW'] || localizedSitePath(path, 'zh-TW'),
 }
 const alternates = alternateLocaleLinks || {}
 const imageUrl = image ? new URL(publicAssetPath(image), Astro.site) : undefined
+const hasPhotoBanner = Boolean(image && !/(?:^|\/)og\/.*\.svg$/i.test(image))
+const bannerCoverStyle = hasPhotoBanner && image ? `background-image:url("${publicAssetPath(image).replace(/"/g, '%22')}")` : undefined
 const structuredData = {
   ...(jsonLd || {
     '@context': 'https://schema.org', '@type': type === 'article' ? 'Article' : 'WebSite', name: title,
@@ -37,28 +43,58 @@ const diaLocale = config.dia.locale === 'auto' ? locale : config.dia.locale
 const gradientStyle = `--gradient-color-1:${config.theme.gradient[0]};--gradient-color-2:${config.theme.gradient[1]};--gradient-color-3:${config.theme.gradient[2]}`
 const pageKeywords = keywords?.length ? keywords : config.seo.keywords
 const faviconHref = publicAssetPath(config.site.logo || '/favicon.svg')
+const enabledLocales = activeLocales()
+const ogLocaleMap: Record<AuroraLocale, string> = { en: 'en_US', 'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW' }
+const copyAuthorLabel = locale === 'zh-TW' ? config.copyProtection.author.tw : locale === 'zh-CN' ? config.copyProtection.author.cn : config.copyProtection.author.en
+const copyLinkLabel = locale === 'zh-TW' ? config.copyProtection.link.tw : locale === 'zh-CN' ? config.copyProtection.link.cn : config.copyProtection.link.en
+const copyLicenseText = locale === 'zh-TW' ? config.copyProtection.license.tw : locale === 'zh-CN' ? config.copyProtection.license.cn : config.copyProtection.license.en
+const hasAnalytics = config.busuanzi.enabled
+  || config.analytics.umami.enabled
+  || config.analytics.plausible.enabled
+  || config.analytics.cloudflare.enabled
 ---
 <!doctype html>
 <html lang={locale} class="no-js" data-default-theme={config.theme.darkMode ? 'dark' : 'light'} style={gradientStyle}>
   <head>
     <script is:inline>
-      (() => { document.documentElement.classList.replace('no-js', 'js'); try { const requested = new URL(location.href).searchParams.get('theme'); const stored = localStorage.getItem('aurora-theme'); const configured = document.documentElement.dataset.defaultTheme === 'light' ? 'light' : 'dark'; const theme = requested === 'dark' || requested === 'light' ? requested : stored === 'dark' || stored === 'light' ? stored : configured; document.documentElement.dataset.theme = theme; } catch { document.documentElement.dataset.theme = document.documentElement.dataset.defaultTheme || 'dark'; } })()
+      (() => {
+        const applyAuroraTheme = () => {
+          document.documentElement.classList.replace('no-js', 'js');
+          try {
+            const requested = new URL(location.href).searchParams.get('theme');
+            const stored = localStorage.getItem('aurora-theme');
+            const configured = document.documentElement.dataset.defaultTheme === 'light' ? 'light' : 'dark';
+            const theme = requested === 'dark' || requested === 'light' ? requested : stored === 'dark' || stored === 'light' ? stored : configured;
+            document.documentElement.dataset.theme = theme;
+          } catch {
+            document.documentElement.dataset.theme = document.documentElement.dataset.defaultTheme || 'dark';
+          }
+        };
+        applyAuroraTheme();
+        if (!window.__auroraThemeSwapBound) {
+          window.__auroraThemeSwapBound = true;
+          document.addEventListener('astro:after-swap', applyAuroraTheme);
+        }
+      })()
     </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {config.theme.viewTransitions && <ClientRouter />}
     <title>{title}</title>
     {(description || config.site.description) && <meta name="description" content={description || config.site.description} />}
     {pageKeywords.length > 0 && <meta name="keywords" content={pageKeywords.join(', ')} />}
     <link rel="canonical" href={canonical} />
     <link rel="alternate" type="application/rss+xml" title={config.site.title} href={assetPath('/rss.xml')} />
-    <link rel="alternate" type="application/rss+xml" title={`${config.site.title} · 简体中文`} href={assetPath('/cn/rss.xml')} />
+    {enabledLocales.includes('zh-CN') && <link rel="alternate" type="application/rss+xml" title={`${config.site.title} · 简体中文`} href={assetPath('/cn/rss.xml')} />}
+    {enabledLocales.includes('zh-TW') && <link rel="alternate" type="application/rss+xml" title={`${config.site.title} · 繁體中文`} href={assetPath('/tw/rss.xml')} />}
     {Object.entries(alternates).map(([alternateLocale, href]) => href && <link rel="alternate" hreflang={alternateLocale} href={new URL(sitePath(withoutBase(href)), Astro.site)} />)}
     {alternates.en && <link rel="alternate" hreflang="x-default" href={new URL(sitePath(withoutBase(alternates.en)), Astro.site)} />}
     <meta property="og:title" content={title} />
     <meta property="og:type" content={type} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:locale" content={locale === 'zh-CN' ? 'zh_CN' : 'en_US'} />
+    <meta property="og:locale" content={ogLocaleMap[locale]} />
     {alternates['zh-CN'] && <meta property="og:locale:alternate" content="zh_CN" />}
+    {alternates['zh-TW'] && <meta property="og:locale:alternate" content="zh_TW" />}
     {alternates.en && <meta property="og:locale:alternate" content="en_US" />}
     <meta property="og:site_name" content={config.site.title} />
     {(description || config.site.description) && <meta property="og:description" content={description || config.site.description} />}
@@ -71,15 +107,38 @@ const faviconHref = publicAssetPath(config.site.logo || '/favicon.svg')
     {type === 'article' && updated && <meta property="article:modified_time" content={updated.toISOString()} />}
     {type === 'article' && tags?.map((tag) => <meta property="article:tag" content={tag} />)}
     <link rel="icon" href={faviconHref} />
+    {config.injects.headCss.map((cssPath) => <link rel="stylesheet" href={assetPath(cssPath)} />)}
     <script type="application/ld+json" set:html={safeJsonLd} />
     <slot name="head" />
   </head>
   <body>
-    <div class="aurora-background" aria-hidden="true"></div>
+    <div class:list={['aurora-background', { 'aurora-background--with-cover': Boolean(bannerCoverStyle) }]} aria-hidden="true">
+      {bannerCoverStyle && <div class="aurora-background__cover" style={bannerCoverStyle}></div>}
+    </div>
     <a class="skip-link" href="#main-content">{messages.skipToContent}</a>
     <Header locale={locale} localeLinks={switchLinks} />
     <main id="main-content"><slot /></main>
     <Footer locale={locale} />
-    {diaEnabled && <DiaIsland client:idle locale={diaLocale} tip={config.dia.tips[0]} tips={config.dia.tips} />}
+    {diaEnabled && <DiaIsland transition:persist="aurora-dia" client:idle locale={diaLocale} tip={config.dia.tips[0]} tips={config.dia.tips} />}
+    {config.copyProtection.enabled && (
+      <CopyProtectionIsland
+        client:idle
+        authorName={author || config.site.author}
+        authorLabel={copyAuthorLabel}
+        linkLabel={copyLinkLabel}
+        licenseText={copyLicenseText}
+      />
+    )}
+    {hasAnalytics && (
+      <AnalyticsIsland
+        client:idle
+        busuanzi={config.busuanzi.enabled}
+        umami={config.analytics.umami}
+        plausible={config.analytics.plausible}
+        cloudflare={config.analytics.cloudflare}
+        cdnMode={config.siteMeta.cdn}
+      />
+    )}
+    {config.injects.scripts.map((scriptPath) => <script src={assetPath(scriptPath)} defer></script>)}
   </body>
 </html>

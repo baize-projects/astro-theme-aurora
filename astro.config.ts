@@ -12,6 +12,7 @@ import { rehypeCodeMeta } from './src/lib/rehype-code-meta'
 import { rehypeSecurity } from './src/lib/rehype-security'
 import { shikiAuroraTransformer } from './src/lib/shiki-aurora'
 import { createLocalCommentAssetMiddleware } from './scripts/local-comment-assets.mjs'
+import { createDevPagefindMiddleware } from './scripts/dev-pagefind-assets.mjs'
 
 type RemarkPluginFunction = Exclude<RemarkPlugins[number], string | readonly unknown[]>
 
@@ -23,8 +24,9 @@ export default defineConfig({
       name: 'aurora-local-comment-dev-assets',
       apply: 'serve',
       configureServer(server) {
-        if (config.siteMeta.cdn !== 'cn') return
         // Astro strips site.base before Vite middleware sees the request.
+        server.middlewares.use(createDevPagefindMiddleware())
+        if (config.siteMeta.cdn !== 'cn') return
         server.middlewares.use(createLocalCommentAssetMiddleware(config.site.base))
       },
     }],
@@ -33,7 +35,7 @@ export default defineConfig({
     remarkPlugins: [remarkGfm, remarkMath, [remarkAurora as RemarkPluginFunction, { base: config.site.base }]],
     rehypePlugins: [rehypeRaw, rehypeSecurity, rehypeKatex, [rehypeBasePath, { base: config.site.base }], rehypeCodeMeta],
     syntaxHighlight: 'shiki',
-    shikiConfig: { theme: 'github-dark', transformers: [shikiAuroraTransformer] },
+    shikiConfig: { theme: config.shiki.theme, transformers: [shikiAuroraTransformer] },
   },
   // Routing and config consumers share this normalized source of truth.
   site: config.site.url,

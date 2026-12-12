@@ -1,0 +1,21 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import MomentsView from '../../components/MomentsView.astro'
+import { activeLocales, config } from '../../lib/config'
+import { messagesFor, type AuroraLocale } from '../../lib/i18n'
+import { localizedSitePath } from '../../lib/routing'
+
+const messages = messagesFor('en')
+const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/moments/', item)])) as Partial<Record<AuroraLocale, string>>
+---
+
+<BaseLayout
+  title={`${messages.moments} · ${config.site.title}`}
+  description={messages.momentsIntro}
+  canonicalPath="/moments/"
+  lang="en"
+  localeLinks={localeLinks}
+  alternateLocaleLinks={localeLinks}
+>
+  <MomentsView locale="en" />
+</BaseLayout>

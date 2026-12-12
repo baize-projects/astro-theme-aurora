@@ -27,7 +27,22 @@ export function camelToSnakeKeys(value: RecordValue, pairs: Record<string, strin
 export function normalizeLegacyLocale(value: unknown) {
   if (typeof value !== 'string') return value
   const normalized = value.trim().toLowerCase().replace(/_/g, '-')
-  if (normalized === 'zh' || normalized === 'cn' || normalized === 'zh-cn' || normalized === 'zh-hans') {
+  if (
+    normalized === 'zh-tw'
+    || normalized === 'tw'
+    || normalized === 'zh-hk'
+    || normalized === 'zh-mo'
+    || normalized.startsWith('zh-hant')
+  ) {
+    return 'zh-TW'
+  }
+  if (
+    normalized === 'zh'
+    || normalized === 'cn'
+    || normalized === 'zh-cn'
+    || normalized === 'zh-sg'
+    || normalized.startsWith('zh-hans')
+  ) {
     return 'zh-CN'
   }
   return value

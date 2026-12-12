@@ -7,6 +7,9 @@
 @media (max-width: 1023px) {
   .main-grid { grid-template-columns: minmax(0, 1fr); }
   .sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+  .sidebar-sticky-group { position: static; margin-bottom: 0; }
+  .toc-card--sidebar { display: none; }
+  .article-inline-toc { display: block; }
   .profile-card, .sidebar-box { margin-bottom: 0; }
   .profile-card { min-height: 440px; }
   .profile-card__inner { min-height: 440px; }
@@ -42,11 +45,13 @@
   .sidebar { grid-template-columns: 1fr; gap: 1rem; }
   .profile-card, .profile-card__inner { min-height: 430px; }
   .section-heading { align-items: start; flex-direction: column; gap: .3rem; }
-  .category-tabs { margin-bottom: 1rem; }
+  .category-tabs-shell { margin-bottom: 1rem; }
   .article-hero { min-height: 400px; margin-top: .6rem; }
   .article-hero__content { min-height: 400px; padding: 1.25rem; }
   .article-title { font-size: 2.25rem; }
   .article-nav { grid-template-columns: 1fr; }
+  .related-posts__grid { grid-template-columns: 1fr; }
+  .share-tool-btn--sponsor { margin-left: 0; }
   .article-nav a:last-child { align-items: start; text-align: left; }
   .post-html { padding: 1.25rem; }
   .post-html h1 { font-size: 1.65rem; }
@@ -61,10 +66,12 @@
   .timeline-year--single { padding: 1rem 1rem 1rem 2.1rem; }
   .timeline-year--single time, .timeline-year--single h2, .timeline-year--single p { display: block; }
   .site-footer__inner { grid-template-columns: 1fr; gap: 1rem; text-align: center; }
+  .site-footer__columns { text-align: center; }
   .site-footer__links { align-items: center; }
   .footer-avatar { display: none; }
   #bot-container { display: none; }
   .link-card-grid, .media-gallery { grid-template-columns: 1fr; }
+  .links-hero__header-row { align-items: flex-start; flex-direction: column; }
   body:has(#bot-container) .site-footer__copy { padding-left: 0; }
 }
 
@@ -84,5 +91,5 @@
     animation-duration: .01ms !important;
   }
   .Aurora-Dia, .Aurora-Dia--eye, .Aurora-Dia--platform, #Aurora-Dia--tips-wrapper { animation: none; }
-  .link-avatar:hover, .link-card:hover { transform: none; }
+  .link-avatar:hover, .link-card:hover, .scroll-progress-btn:hover { transform: none; }
 }

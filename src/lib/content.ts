@@ -1,4 +1,4 @@
-export type { AuthorData, NormalizedPostData } from './content/types.ts'
+export { KNOWN_FIELDS, type AuthorData, type NormalizedPostData, type PageNavbarItem } from './content/types.ts'
 export {
   asBoolean,
   asStringList,
@@ -7,6 +7,7 @@ export {
   excerptFromBody,
   hasCodeBlocks,
   readingMinutes,
+  sanitizeMarkdownForShare,
   slugify,
 } from './content/primitives.ts'
 export {

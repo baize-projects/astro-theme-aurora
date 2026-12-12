@@ -2,13 +2,20 @@
 import { getCollection } from 'astro:content'
 import BaseLayout from '../../../layouts/BaseLayout.astro'
 import Pagination from '../../../components/Pagination.astro'
-import { config } from '../../../lib/config'
+import Breadcrumbs from '../../../components/Breadcrumbs.astro'
+import ContributionHeatmap from '../../../components/ContributionHeatmap.astro'
+import { activeLocales, config, nonDefaultLocales } from '../../../lib/config'
 import { archivePosts, paginate } from '../../../lib/posts'
 import { isLocale, isPublicPost } from '../../../lib/content'
-import { messagesFor, type AuroraLocale } from '../../../lib/i18n'
+import { localeSegments, messagesFor, type AuroraLocale } from '../../../lib/i18n'
 import { localizedSitePath, postPath } from '../../../lib/routing'
 
-export function getStaticPaths() { return [{ params: { locale: 'cn' }, props: { locale: 'zh-CN' as AuroraLocale } }] }
+export function getStaticPaths() {
+  return nonDefaultLocales().map((locale) => ({
+    params: { locale: localeSegments[locale] },
+    props: { locale },
+  }))
+}
 const { locale } = Astro.props as { locale: AuroraLocale }
 const messages = messagesFor(locale)
 const posts = archivePosts((await getCollection('posts')).filter(isPublicPost).filter((post) => isLocale(post, locale)))
@@ -16,11 +23,13 @@ const pageSize = 12
 const current = paginate(posts, 1, pageSize)
 const years = new Map<number, typeof posts>()
 for (const post of current.items) { const year = post.data.date.getFullYear(); years.set(year, [...(years.get(year) || []), post]) }
-const localeLinks = { en: localizedSitePath('/archives/', 'en'), 'zh-CN': localizedSitePath('/archives/', 'zh-CN') }
+const localeLinks = Object.fromEntries(activeLocales().map((item) => [item, localizedSitePath('/archives/', item)])) as Partial<Record<AuroraLocale, string>>
 ---
 <BaseLayout title={`${messages.archives} · ${config.site.title}`} canonicalPath={localizedSitePath('/archives/', locale)} lang={locale} localeLinks={localeLinks} alternateLocaleLinks={localeLinks}>
   <section class="taxonomy-page">
+    <Breadcrumbs items={[{ label: messages.archives }]} locale={locale} />
     <p class="eyebrow">{messages.timeline}</p><h1 class="page-heading">{messages.archives}</h1>
+    <ContributionHeatmap posts={posts} locale={locale} />
     <div class="archive-timeline">
       {[...years.entries()].map(([year, yearPosts]) => <section class="timeline-year"><div class="timeline-marker" aria-hidden="true"></div><h2>{year}</h2><ol>{yearPosts.map((post) => <li><time datetime={post.data.date.toISOString()}>{post.data.date.toLocaleDateString(post.data.lang, { month: 'short', day: 'numeric' })}</time><a href={postPath(post, { locale })}>{post.data.title}</a><span>{post.data.categories[0] || messages.defaultCategory}</span></li>)}</ol></section>)}
     </div>

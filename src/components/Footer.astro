@@ -1,6 +1,6 @@
 ---
 import packageInfo from '../../package.json'
-import { config, profileShapeClass } from '../lib/config'
+import { config, footerLinksFor, profileShapeClass } from '../lib/config'
 import { localizedSitePath, publicAssetPath } from '../lib/routing'
 import { demoFooter, demoProfile, isDemoBuild, runningDays } from '../lib/showcase'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
@@ -15,6 +15,8 @@ const startedDate = demo ? demoFooter.startedDate : config.site.startedDate
 const days = runningDays(startedDate)
 const pageViews = demo ? demoFooter.pageViews : config.footer.statistics.pageViews
 const uniqueVisitors = demo ? demoFooter.uniqueVisitors : config.footer.statistics.uniqueVisitors
+const busuanziEnabled = !demo && config.busuanzi.enabled
+const customColumns = footerLinksFor(locale)
 const currentYear = new Date().getFullYear()
 const startYear = startedDate ? new Date(`${startedDate}T00:00:00Z`).getUTCFullYear() : currentYear
 const avatar = profile?.avatar || config.site.avatar
@@ -23,6 +25,26 @@ const beianLink = safeExternalUrl(config.footer.beian.link)
 ---
 <footer class="site-footer" id="footer">
   <div class="site-footer__rule" aria-hidden="true"></div>
+  {customColumns.length > 0 && (
+    <div class="site-footer__columns">
+      {customColumns.map((column) => (
+        <section class="site-footer__column">
+          <h3>{column.title}</h3>
+          <ul>
+            {column.links.map((item) => (
+              <li>
+                <a
+                  href={item.href}
+                  target={item.external ? '_blank' : undefined}
+                  rel={item.external ? 'noopener noreferrer' : undefined}
+                >{item.label}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )}
   <div class="site-footer__inner">
     <div class="site-footer__copy">
       <p>Copyright © {startYear} - {currentYear} <strong>{demo ? profile?.name : config.site.author}</strong>. {messages.rightsReserved}</p>
@@ -32,14 +54,26 @@ const beianLink = safeExternalUrl(config.footer.beian.link)
       {config.footer.beian.number && <p class="footer-beian">{messages.filing}: {beianLink ? <a href={beianLink}>{config.footer.beian.number}</a> : <span>{config.footer.beian.number}</span>}</p>}
     </div>
     <div class="site-footer__middle">
-      <div class="site-footer__links">
-        {config.menu.archives && <a href={localizedSitePath('/archives/', locale)}>{messages.archives}</a>}
-        {config.menu.tags && <a href={localizedSitePath('/tags/', locale)}>{messages.tags}</a>}
-        {config.menu.links && <a href={localizedSitePath('/links/', locale)}>{messages.links}</a>}
-      </div>
-      {(pageViews || uniqueVisitors || days !== undefined) && <dl class="footer-stats" aria-label={messages.siteRunningFor}>
-        {pageViews && <div><dt><span aria-hidden="true">◉</span> {messages.pageViews}</dt><dd>{pageViews}</dd></div>}
-        {uniqueVisitors && <div><dt><span aria-hidden="true">◈</span> {messages.uniqueVisitors}</dt><dd>{uniqueVisitors}</dd></div>}
+      {customColumns.length === 0 && (
+        <div class="site-footer__links">
+          {config.menu.archives && <a href={localizedSitePath('/archives/', locale)}>{messages.archives}</a>}
+          {config.menu.tags && <a href={localizedSitePath('/tags/', locale)}>{messages.tags}</a>}
+          {config.menu.links && <a href={localizedSitePath('/links/', locale)}>{messages.links}</a>}
+        </div>
+      )}
+      {(pageViews || uniqueVisitors || busuanziEnabled || days !== undefined) && <dl class="footer-stats" aria-label={messages.siteRunningFor}>
+        {(pageViews || busuanziEnabled) && (
+          <div id={busuanziEnabled ? 'busuanzi_container_site_pv' : undefined}>
+            <dt><span aria-hidden="true">◉</span> {messages.pageViews}</dt>
+            <dd id={busuanziEnabled ? 'busuanzi_value_site_pv' : undefined}>{pageViews || '—'}</dd>
+          </div>
+        )}
+        {(uniqueVisitors || busuanziEnabled) && (
+          <div id={busuanziEnabled ? 'busuanzi_container_site_uv' : undefined}>
+            <dt><span aria-hidden="true">◈</span> {messages.uniqueVisitors}</dt>
+            <dd id={busuanziEnabled ? 'busuanzi_value_site_uv' : undefined}>{uniqueVisitors || '—'}</dd>
+          </div>
+        )}
         {days !== undefined && <div><dt><span aria-hidden="true">◷</span> {messages.siteRunningFor}</dt><dd>{days} {messages.day}</dd></div>}
       </dl>}
       {demo && <small class="footer-fixture-note">{messages.demoStats}</small>}

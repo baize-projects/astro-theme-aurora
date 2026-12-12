@@ -15,6 +15,9 @@ function visit(nodes: HNode[]): void {
       const title = value(node.properties, 'data-code-title')
       const lineNumbers = value(node.properties, 'data-line-numbers')
       const highlights = value(node.properties, 'data-highlight-lines')
+      delete node.properties.dataCodeTitle
+      delete node.properties.dataLineNumbers
+      delete node.properties.dataHighlightLines
       if (typeof title === 'string') node.properties['data-code-title'] = title
       if (lineNumbers !== undefined) node.properties['data-line-numbers'] = ''
       if (typeof highlights === 'string') node.properties['data-highlight-lines'] = highlights

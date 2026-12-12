@@ -1,0 +1,54 @@
+---
+import { getCollection } from 'astro:content'
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import PostCard from '../../components/PostCard.astro'
+import Sidebar from '../../components/Sidebar.astro'
+import Breadcrumbs from '../../components/Breadcrumbs.astro'
+import { collectAuthors, type ResolvedAuthorProfile } from '../../lib/authors'
+import { config } from '../../lib/config'
+import { isLocale, isPublicPost } from '../../lib/content'
+import { messagesFor } from '../../lib/i18n'
+import { authorPath, localizedSitePath } from '../../lib/routing'
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, 'en'))
+  return collectAuthors(posts, 'en').map((author) => ({
+    params: { slug: author.slug },
+    props: { author },
+  }))
+}
+
+const { author } = Astro.props as { author: ResolvedAuthorProfile }
+const allPublic = await getCollection('posts', isPublicPost)
+const posts = allPublic.filter((post) => isLocale(post, 'en'))
+const cnAuthors = collectAuthors(allPublic.filter((post) => isLocale(post, 'zh-CN')), 'zh-CN')
+const hasCnAuthor = cnAuthors.some((entry) => entry.slug === author.slug)
+const messages = messagesFor('en')
+const canonical = authorPath(author.slug, 'en')
+const localeLinks = {
+  en: canonical,
+  'zh-CN': hasCnAuthor ? authorPath(author.slug, 'zh-CN') : localizedSitePath('/', 'zh-CN'),
+}
+---
+
+<BaseLayout
+  title={`${author.name} · ${messages.author} · ${config.site.title}`}
+  description={author.description || config.site.description}
+  canonicalPath={canonical}
+  lang="en"
+  localeLinks={localeLinks}
+>
+  <section class="taxonomy-page">
+    <Breadcrumbs items={[{ label: messages.author }, { label: author.name }]} locale="en" />
+    <p class="eyebrow">{messages.author}</p>
+    <h1 class="page-heading">{author.name}</h1>
+    <div class="main-grid">
+      <div class="article-list">
+        <div class="post-grid">
+          {author.posts.map((post) => <PostCard post={post} locale="en" />)}
+        </div>
+      </div>
+      <Sidebar posts={posts} locale="en" activeAuthor={author} />
+    </div>
+  </section>
+</BaseLayout>
