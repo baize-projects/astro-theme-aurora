@@ -10,7 +10,8 @@
   --theme-transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
 }
 
-[data-theme='light'] {
+[data-theme='light'],
+html.no-js[data-default-theme='light'] {
   --background-primary: #eef2f8;
   --background-primary-alt: #f4f6fb;
   --background-secondary: #ffffff;
@@ -63,7 +64,8 @@
   --custom-quote: #e12d89;
 }
 
-[data-theme='dark'] {
+[data-theme='dark'],
+html.no-js[data-default-theme='dark'] {
   --background-primary: #10131c;
   --background-primary-alt: #0b0d14;
   --background-secondary: #161924;

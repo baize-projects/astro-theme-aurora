@@ -204,6 +204,23 @@ test('static article and navigation remain readable with JavaScript disabled', a
   await page.goto(route('/'))
   await expect(page.locator('nav[aria-label="Primary navigation"]')).toBeVisible()
 
+  // P1-01: Verify No-JS mode preserves dark theme CSS tokens, readable Shiki code background, and stacked code-group headers
+  await page.goto(route('/post/markdown-syntax-showcase/'))
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const noJsTokens = await page.evaluate(() => {
+    const htmlStyle = getComputedStyle(document.documentElement)
+    const pre = document.querySelector('.post-html pre.astro-code')
+    const tabs = document.querySelector('.post-html .aurora-code-group__tabs')
+    return {
+      bgSecondary: htmlStyle.getPropertyValue('--background-secondary').trim(),
+      preBg: pre ? getComputedStyle(pre).backgroundColor : '',
+      tabsDisplay: tabs ? getComputedStyle(tabs).display : '',
+    }
+  })
+  expect(noJsTokens.bgSecondary).toBe('#161924')
+  expect(noJsTokens.preBg).not.toBe('rgb(255, 255, 255)')
+  expect(noJsTokens.tabsDisplay).toBe('none')
+
   // Verify mobile 390px viewport exposes expandable native <details> navigation when JS is disabled
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(route('/'))
@@ -217,21 +234,48 @@ test('DaFeiYu mascot, code-group tabs, 28-line code folding, Zen mode, footnote 
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(route('/post/markdown-syntax-showcase/'))
 
-  // 1. DaFeiYu Chibi Whale-Girl mascot & companion drawer
+  // 1. DaFeiYu Chibi Whale-Girl mascot, focus management, and top-dialog Escape isolation
   await expect(page.locator('#Aurora-Dia.Aurora-Dia--whale')).toBeVisible()
   await page.locator('.dia-companion-pill').click()
   await expect(page.locator('.dia-chat-panel')).toBeVisible()
+  await expect(page.locator('.dia-chat-panel__input input')).toBeFocused()
   const beforeRice = await page.locator('.dia-mini-btn--rice span').textContent()
   await page.locator('.dia-mini-btn--rice').click()
   await expect(page.locator('.dia-mini-btn--rice span')).not.toHaveText(beforeRice || '')
+
+  // Opening Lightbox while Dia drawer is open: first Escape closes Lightbox only, second Escape closes Dia drawer and restores focus
+  const diagramFirst = page.locator('.post-html .aurora-mermaid__diagram.is-zoomable-diagram').first()
+  await diagramFirst.scrollIntoViewIfNeeded()
+  await diagramFirst.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.lightbox-dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lightbox-dialog')).toHaveCount(0)
+  await expect(page.locator('.dia-chat-panel')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.locator('.dia-chat-panel')).toHaveCount(0)
+  await expect(page.locator('.dia-companion-pill')).toBeFocused()
 
-  // 2. :::code-group multi-tab switching
+  // 2. :::code-group multi-tab switching + paired ARIA controls & Home/End keys
   const codeGroup = page.locator('.aurora-code-group.is-enhanced').first()
   await expect(codeGroup).toBeVisible()
+  const firstTab = codeGroup.locator('.aurora-code-group__tab').first()
+  const firstPanel = codeGroup.locator('.aurora-code-group__panel').first()
+  const controlsId = await firstTab.getAttribute('aria-controls')
+  expect(controlsId).toBeTruthy()
+  await expect(firstPanel).toHaveAttribute('id', controlsId!)
   await codeGroup.locator('.aurora-code-group__tab', { hasText: 'Python' }).click()
   await expect(codeGroup.locator('.aurora-code-group__panel.active')).toContainText('def greet_whale')
+
+  // 2b. Diff code copy excludes `[!code --]` removed lines
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  const diffPre = page.locator('.post-html pre', { has: page.locator('.line.diff-remove') }).first()
+  await diffPre.scrollIntoViewIfNeeded()
+  await diffPre.locator('.code-copy-button').click()
+  const copiedDiff = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copiedDiff).toContain('resolveMathStylesheet')
+  expect(copiedDiff).toContain('if (!hasMath) return null')
+  expect(copiedDiff).not.toContain("return '/_astro/katex/katex.min.css'\n  if (!hasMath)")
 
   // 3. 28-line smart code folding expand & collapse
   const foldedShell = page.locator('.aurora-code-shell.is-collapsed').first()
@@ -248,18 +292,25 @@ test('DaFeiYu mascot, code-group tabs, 28-line code folding, Zen mode, footnote 
   await zenBtn.click()
   await expect(page.locator('html')).not.toHaveAttribute('data-zen', 'true')
 
-  // 5. Footnote hover popover
+  // 5. Footnote hover popover + aria-describedby + click auto-hide
   const fnRef = page.locator('.post-html a[data-footnote-ref]').first()
   await fnRef.scrollIntoViewIfNeeded()
   await fnRef.hover()
   await expect(page.locator('.aurora-footnote-popover')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(fnRef).toHaveAttribute('aria-describedby', 'aurora-footnote-tooltip')
+  await fnRef.click()
+  await expect(page.locator('.aurora-footnote-popover')).toBeHidden()
 
-  // 6. Mermaid static SVG fullscreen Lightbox zoom
-  const diagram = page.locator('.post-html .aurora-mermaid__diagram.is-zoomable-diagram').first()
-  await diagram.scrollIntoViewIfNeeded()
-  await diagram.click()
-  await expect(page.locator('.lightbox-dialog')).toBeVisible()
+  // 6. Tablet 820x1024 mobile navigation drawer layers cleanly above #bot-container
+  await page.setViewportSize({ width: 820, height: 1024 })
+  await page.locator('.mobile-menu-trigger').first().click()
+  await expect(page.locator('.mobile-menu-panel')).toBeVisible()
+  const zOrder = await page.evaluate(() => {
+    const menuZ = Number.parseInt(getComputedStyle(document.querySelector('.mobile-menu-panel')!).zIndex, 10)
+    const botZ = Number.parseInt(getComputedStyle(document.querySelector('#bot-container')!).zIndex, 10)
+    return { menuZ, botZ }
+  })
+  expect(zOrder.menuZ).toBeGreaterThan(zOrder.botZ)
   await page.keyboard.press('Escape')
-  await expect(page.locator('.lightbox-dialog')).toHaveCount(0)
+  await expect(page.locator('.mobile-menu-panel')).toHaveCount(0)
 })

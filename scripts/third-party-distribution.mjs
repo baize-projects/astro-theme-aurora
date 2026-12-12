@@ -713,6 +713,16 @@ export const distributionInventory = Object.freeze([
     ]
   },
   {
+    "name": "katex",
+    "version": "0.18.7",
+    "license": "MIT",
+    "origin": "copied local KaTeX stylesheet and math font assets",
+    "evidence": "Aurora-pinned package copied to the deployable /_astro/katex namespace",
+    "licenseSources": [
+      "node_modules/katex/LICENSE"
+    ]
+  },
+  {
     "name": "prismjs",
     "version": "1.28.0",
     "license": "MIT",

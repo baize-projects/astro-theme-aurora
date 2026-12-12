@@ -25,6 +25,13 @@
   html.no-js .no-js-mobile-nav { display: block; }
   .site-header__inner { width: min(calc(100% - 1rem), var(--max-width)); }
   .header-controls { margin-left: auto; }
+  #bot-container.dia-widget--whale:not(.is-minimized) {
+    transform: scale(0.78);
+    transform-origin: bottom left;
+  }
+  body:has(#bot-container.dia-widget--whale:not(.is-minimized)) .article-column {
+    padding-bottom: 5rem;
+  }
 }
 
 @media (max-width: 767px) {

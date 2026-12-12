@@ -63,7 +63,7 @@ export interface ExtractedCodeDirectives {
   hasFocusedLines: boolean
 }
 
-const TRAILING_DIRECTIVE_COMMENT = /[ \t]*(?:(?:\/\/|#|--)[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)|\/\*[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)\*\/|<!--[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)-->)[ \t]*$/i
+const TRAILING_DIRECTIVE_COMMENT = /[ \t]*(?:(?:\/\/|#|--)[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)|\/\*[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)\*\/|<!--[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)-->)[ \t]*\r?$/i
 const SINGLE_DIRECTIVE_TOKEN = /\[!code[ \t]+(\+\+|--|focus|warning|error)\]/gi
 
 const DIRECTIVE_CLASS_MAP: Record<string, string> = {
@@ -93,7 +93,8 @@ export function extractCodeDirectives(source: string): ExtractedCodeDirectives {
       if (key === 'focus') hasFocusedLines = true
     }
     if (classes.length > 0) lineClasses.set(index + 1, classes)
-    return line.slice(0, match.index)
+    const trailingCr = line.endsWith('\r') ? '\r' : ''
+    return `${line.slice(0, match.index)}${trailingCr}`
   })
 
   return {

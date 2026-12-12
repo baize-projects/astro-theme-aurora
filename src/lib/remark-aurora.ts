@@ -11,11 +11,24 @@ interface MarkdownNode {
   properties?: Record<string, unknown>
 }
 
+interface RemarkFile {
+  data?: {
+    astro?: {
+      frontmatter?: Record<string, unknown>
+    }
+    [key: string]: unknown
+  }
+}
+
 interface RemarkOptions { base?: string }
 
-const openFencePattern = /^[ \t]*:::[ \t]*(tip|warning|danger|details|code-group|youtube|bilibili|codepen)(?:[ \t]+([^\n]*))?(?:\n|$)/i
-const closeFencePattern = /(?:^|\n)[ \t]*:::[ \t]*$/
-const githubAlertPattern = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+([^\n]*))?(?:\n|$)/i
+interface VisitState {
+  hasMath: boolean
+}
+
+const openFenceLinePattern = /^[ \t]*:::[ \t]*(tip|warning|danger|details|code-group|youtube|bilibili|codepen)(?:[ \t]+(.*))?$/i
+const closeFenceLinePattern = /^[ \t]*:::[ \t]*$/
+const githubAlertLinePattern = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+(.*))?$/i
 
 const alertLabels: Record<string, string> = {
   note: 'Note',
@@ -55,27 +68,267 @@ function prefixRawAssetUrls(value: string, base: string): string {
   })
 }
 
-function cloneParagraphChildren(node: MarkdownNode): MarkdownNode[] {
-  return (node.children || []).map((child) => ({ ...child }))
+function cloneInlineNode(node: MarkdownNode): MarkdownNode {
+  return {
+    ...node,
+    ...(node.children ? { children: node.children.map(cloneInlineNode) } : {}),
+  }
+}
+
+function extractInlinePlainText(nodes?: MarkdownNode[]): string {
+  if (!nodes?.length) return ''
+  return nodes
+    .map((child) => {
+      if (typeof child.value === 'string') return child.value
+      return extractInlinePlainText(child.children)
+    })
+    .join('')
 }
 
 function hasNonEmptyInlineContent(children: MarkdownNode[]): boolean {
   return children.some((child) => child.type !== 'text' || Boolean(child.value?.trim()))
 }
 
-function trimEmptyTextEdges(children: MarkdownNode[]): MarkdownNode[] {
-  const result = [...children]
+function trimInlineEdges(children: MarkdownNode[]): MarkdownNode[] {
+  const result = children.map(cloneInlineNode)
   while (result.length > 0 && result[0].type === 'text' && !result[0].value) result.shift()
   while (result.length > 0 && result[result.length - 1].type === 'text' && !result[result.length - 1].value) result.pop()
   const first = result[0]
   if (first?.type === 'text' && typeof first.value === 'string') {
-    result[0] = { ...first, value: first.value.replace(/^\n+/, '') }
+    result[0] = { ...first, value: first.value.replace(/^[ \t\r\n]+/, '') }
   }
   const last = result[result.length - 1]
   if (last?.type === 'text' && typeof last.value === 'string') {
-    result[result.length - 1] = { ...last, value: last.value.replace(/\n+$/, '') }
+    result[result.length - 1] = { ...last, value: last.value.replace(/[ \t\r\n]+$/, '') }
   }
   return result.filter((child) => child.type !== 'text' || Boolean(child.value))
+}
+
+/**
+ * Splits a paragraph's inline AST children across `\n` boundaries in `text` nodes
+ * while preserving inline formatting nodes (`inlineCode`, `strong`, `emphasis`, `link`, `inlineMath`).
+ */
+function splitParagraphLines(children?: MarkdownNode[]): MarkdownNode[][] {
+  if (!children?.length) return []
+  const lines: MarkdownNode[][] = [[]]
+  for (const child of children) {
+    if (child.type === 'text' && typeof child.value === 'string' && child.value.includes('\n')) {
+      const segments = child.value.split(/\r?\n/)
+      segments.forEach((seg, idx) => {
+        if (idx > 0) lines.push([])
+        if (seg.length > 0) lines[lines.length - 1].push({ ...child, value: seg })
+      })
+    } else if (child.type === 'break') {
+      lines.push([])
+    } else {
+      lines[lines.length - 1].push(cloneInlineNode(child))
+    }
+  }
+  return lines
+}
+
+function joinInlineLines(lines: MarkdownNode[][]): MarkdownNode[] {
+  const combined: MarkdownNode[] = []
+  lines.forEach((line, idx) => {
+    if (idx > 0) combined.push({ type: 'text', value: '\n' })
+    for (const node of line) combined.push(cloneInlineNode(node))
+  })
+  return trimInlineEdges(combined)
+}
+
+interface ParsedOpenFence {
+  kind: string
+  titleNodes: MarkdownNode[]
+  titleText: string
+  selfClosedSingleLine: boolean
+}
+
+function parseOpenFenceLine(line: MarkdownNode[]): ParsedOpenFence | null {
+  if (line.length === 0) return null
+  const first = line[0]
+  if (first.type !== 'text' || typeof first.value !== 'string') return null
+  const match = openFenceLinePattern.exec(first.value)
+  if (!match) return null
+
+  const kind = match[1].toLowerCase()
+  const restFirst = (match[2] ?? '').replace(/^[ \t]+/, '')
+  const rawTitleNodes: MarkdownNode[] = []
+  if (restFirst) rawTitleNodes.push({ ...first, value: restFirst })
+  for (let i = 1; i < line.length; i += 1) rawTitleNodes.push(cloneInlineNode(line[i]))
+
+  let selfClosedSingleLine = false
+  if (rawTitleNodes.length > 0) {
+    const tail = rawTitleNodes[rawTitleNodes.length - 1]
+    if (tail.type === 'text' && typeof tail.value === 'string' && /(?:^|[ \t]):::[ \t]*$/.test(tail.value)) {
+      selfClosedSingleLine = true
+      rawTitleNodes[rawTitleNodes.length - 1] = {
+        ...tail,
+        value: tail.value.replace(/[ \t]*:::[ \t]*$/, ''),
+      }
+    }
+  }
+
+  const titleNodes = trimInlineEdges(rawTitleNodes)
+  const titleText = extractInlinePlainText(titleNodes).trim()
+  return { kind, titleNodes, titleText, selfClosedSingleLine }
+}
+
+function isCloseFenceLine(line: MarkdownNode[]): boolean {
+  if (line.length !== 1) return false
+  const only = line[0]
+  return only.type === 'text' && typeof only.value === 'string' && closeFenceLinePattern.test(only.value)
+}
+
+function countNetOpenFencesInTree(nodes?: MarkdownNode[]): number {
+  if (!nodes?.length) return 0
+  let net = 0
+  for (const node of nodes) {
+    if (node.type === 'paragraph') {
+      const lines = splitParagraphLines(node.children)
+      for (const line of lines) {
+        const opened = parseOpenFenceLine(line)
+        if (opened) {
+          if (!opened.selfClosedSingleLine) net += 1
+        } else if (isCloseFenceLine(line)) {
+          net = Math.max(0, net - 1)
+        }
+      }
+    } else if (node.children?.length) {
+      net += countNetOpenFencesInTree(node.children)
+    }
+  }
+  return net
+}
+
+function isTrailingCloseFenceTableRow(row: MarkdownNode): boolean {
+  if (row.type !== 'tableRow' || !row.children?.length) return false
+  const firstCellText = extractInlinePlainText(row.children[0].children).trim()
+  if (!closeFenceLinePattern.test(firstCellText)) return false
+  for (let i = 1; i < row.children.length; i += 1) {
+    if (extractInlinePlainText(row.children[i].children).trim() !== '') return false
+  }
+  return true
+}
+
+/**
+ * Peels trailing `:::` close-fence lines absorbed into GFM tables, lists, or
+ * lazy-continuation blockquotes (when the inner block itself has no unclosed container).
+ */
+function peelTrailingCloseFences(node: MarkdownNode): { node?: MarkdownNode; closeCount: number } {
+  if (node.type === 'table' && node.children?.length) {
+    let closeCount = 0
+    let end = node.children.length
+    while (end > 1 && isTrailingCloseFenceTableRow(node.children[end - 1])) {
+      closeCount += 1
+      end -= 1
+    }
+    if (closeCount > 0) {
+      return {
+        node: { ...node, children: node.children.slice(0, end) },
+        closeCount,
+      }
+    }
+    return { node, closeCount: 0 }
+  }
+
+  if (node.type === 'paragraph' && node.children?.length) {
+    const lines = splitParagraphLines(node.children)
+    let closeCount = 0
+    while (lines.length > 0 && isCloseFenceLine(lines[lines.length - 1])) {
+      lines.pop()
+      closeCount += 1
+    }
+    if (closeCount === 0) return { node, closeCount: 0 }
+    const remaining = joinInlineLines(lines)
+    return {
+      node: hasNonEmptyInlineContent(remaining) ? { ...node, children: remaining } : undefined,
+      closeCount,
+    }
+  }
+
+  if ((node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote') && node.children?.length) {
+    if (countNetOpenFencesInTree(node.children) > 0) {
+      return { node, closeCount: 0 }
+    }
+    const nextChildren = [...node.children]
+    let totalClosed = 0
+    while (nextChildren.length > 0) {
+      const lastIdx = nextChildren.length - 1
+      const peeled = peelTrailingCloseFences(nextChildren[lastIdx])
+      if (peeled.closeCount === 0) break
+      totalClosed += peeled.closeCount
+      if (peeled.node) {
+        nextChildren[lastIdx] = peeled.node
+        break
+      } else {
+        nextChildren.pop()
+      }
+    }
+    if (totalClosed > 0) {
+      return {
+        node: nextChildren.length > 0 ? { ...node, children: nextChildren } : undefined,
+        closeCount: totalClosed,
+      }
+    }
+  }
+
+  return { node, closeCount: 0 }
+}
+
+/**
+ * Normalizes multi-line paragraphs containing container fence lines (`:::kind` / `:::`)
+ * and trailing table/list/blockquote close fences into standalone block nodes so
+ * arbitrarily nested containers resolve cleanly with exact depth tracking.
+ */
+function normalizeFenceBoundaries(nodes: MarkdownNode[]): MarkdownNode[] {
+  const normalized: MarkdownNode[] = []
+
+  for (const node of nodes) {
+    if (node.type === 'paragraph' && node.children?.length) {
+      const lines = splitParagraphLines(node.children)
+      const hasFenceLine = lines.some((line) => Boolean(parseOpenFenceLine(line)) || isCloseFenceLine(line))
+      if (!hasFenceLine || lines.length <= 1) {
+        normalized.push(node)
+        continue
+      }
+
+      let proseAccumulator: MarkdownNode[][] = []
+      const flushProse = () => {
+        if (proseAccumulator.length === 0) return
+        const joined = joinInlineLines(proseAccumulator)
+        if (hasNonEmptyInlineContent(joined)) {
+          normalized.push({ type: 'paragraph', children: joined })
+        }
+        proseAccumulator = []
+      }
+
+      for (const line of lines) {
+        if (parseOpenFenceLine(line) || isCloseFenceLine(line)) {
+          flushProse()
+          normalized.push({ type: 'paragraph', children: line })
+        } else {
+          proseAccumulator.push(line)
+        }
+      }
+      flushProse()
+      continue
+    }
+
+    if (node.type === 'table' || node.type === 'list' || node.type === 'blockquote') {
+      const peeled = peelTrailingCloseFences(node)
+      if (peeled.closeCount > 0) {
+        if (peeled.node) normalized.push(peeled.node)
+        for (let c = 0; c < peeled.closeCount; c += 1) {
+          normalized.push({ type: 'paragraph', children: [{ type: 'text', value: ':::' }] })
+        }
+        continue
+      }
+    }
+
+    normalized.push(node)
+  }
+
+  return normalized
 }
 
 interface ParsedMediaEmbed {
@@ -193,10 +446,15 @@ function buildEmbedNode(embed: ParsedMediaEmbed): MarkdownNode {
   }
 }
 
-function buildContainerNode(kind: string, title: string, bodyBlocks: MarkdownNode[]): MarkdownNode | undefined {
+function buildContainerNode(
+  kind: string,
+  titleText: string,
+  titleNodes: MarkdownNode[],
+  bodyBlocks: MarkdownNode[],
+): MarkdownNode | undefined {
   if (kind === 'youtube' || kind === 'bilibili' || kind === 'codepen') {
-    const inlineText = bodyBlocks[0]?.children?.map((child) => child.value || '').join(' ').trim() || ''
-    const combined = [title, inlineText].filter(Boolean).join(' ')
+    const inlineText = extractInlinePlainText(bodyBlocks[0]?.children).trim()
+    const combined = [titleText, inlineText].filter(Boolean).join(' ')
     const embed = parseMediaEmbed(kind, combined)
     return embed ? buildEmbedNode(embed) : undefined
   }
@@ -250,7 +508,7 @@ function buildContainerNode(kind: string, title: string, bodyBlocks: MarkdownNod
             hProperties: {
               className: ['aurora-code-group__tabs'],
               role: 'tablist',
-              ...(title ? { 'aria-label': title } : {}),
+              ...(titleText ? { 'aria-label': titleText } : {}),
             },
           },
           children: tabs,
@@ -267,9 +525,10 @@ function buildContainerNode(kind: string, title: string, bodyBlocks: MarkdownNod
     }
   }
   if (kind === 'details') {
+    const summaryChildren = titleNodes.length > 0 ? titleNodes : [{ type: 'text', value: 'Details' }]
     const summary: MarkdownNode = {
       type: 'paragraph',
-      children: [{ type: 'text', value: title || 'Details' }],
+      children: summaryChildren,
       data: { hName: 'summary', hProperties: { className: ['aurora-details__summary'] } },
     }
     return {
@@ -279,7 +538,9 @@ function buildContainerNode(kind: string, title: string, bodyBlocks: MarkdownNod
     }
   }
   const children: MarkdownNode[] = []
-  if (title) children.push({ type: 'paragraph', children: [{ type: 'strong', children: [{ type: 'text', value: title }] }] })
+  if (titleNodes.length > 0) {
+    children.push({ type: 'paragraph', children: [{ type: 'strong', children: titleNodes }] })
+  }
   children.push(...bodyBlocks)
   return {
     type: 'blockquote',
@@ -291,25 +552,37 @@ function buildContainerNode(kind: string, title: string, bodyBlocks: MarkdownNod
 function transformGithubAlert(node: MarkdownNode): MarkdownNode {
   if (node.type !== 'blockquote' || !node.children?.length) return node
   const firstBlock = node.children[0]
-  const firstInline = firstBlock?.type === 'paragraph' ? firstBlock.children?.[0] : undefined
-  if (firstInline?.type !== 'text' || typeof firstInline.value !== 'string') return node
-  const match = githubAlertPattern.exec(firstInline.value)
-  if (!match) return node
-  const kind = match[1].toLowerCase()
-  const customTitle = (match[2] || '').trim()
-  const titleText = customTitle || alertLabels[kind] || kind.toUpperCase()
+  if (firstBlock?.type !== 'paragraph' || !firstBlock.children?.length) return node
 
-  const remainingFirst = cloneParagraphChildren(firstBlock)
-  remainingFirst[0] = { ...remainingFirst[0], value: (remainingFirst[0].value || '').slice(match[0].length) }
-  const cleanedFirst = trimEmptyTextEdges(remainingFirst)
+  const lines = splitParagraphLines(firstBlock.children)
+  if (lines.length === 0 || lines[0].length === 0) return node
+  const firstInline = lines[0][0]
+  if (firstInline.type !== 'text' || typeof firstInline.value !== 'string') return node
+
+  const match = githubAlertLinePattern.exec(firstInline.value)
+  if (!match) return node
+
+  const kind = match[1].toLowerCase()
+  const restFirst = (match[2] ?? '').replace(/^[ \t]+/, '')
+  const rawTitleNodes: MarkdownNode[] = []
+  if (restFirst) rawTitleNodes.push({ ...firstInline, value: restFirst })
+  for (let i = 1; i < lines[0].length; i += 1) rawTitleNodes.push(cloneInlineNode(lines[0][i]))
+  const cleanedTitleNodes = trimInlineEdges(rawTitleNodes)
+  const titleChildren: MarkdownNode[] = cleanedTitleNodes.length > 0
+    ? cleanedTitleNodes
+    : [{ type: 'text', value: alertLabels[kind] || kind.toUpperCase() }]
+
+  const remainingBodyLines = lines.slice(1)
+  const cleanedFirstBody = joinInlineLines(remainingBodyLines)
+
   const titleParagraph: MarkdownNode = {
     type: 'paragraph',
     data: { hProperties: { className: ['aurora-alert__title'] } },
-    children: [{ type: 'strong', children: [{ type: 'text', value: titleText }] }],
+    children: [{ type: 'strong', children: titleChildren }],
   }
   const nextChildren: MarkdownNode[] = [titleParagraph]
-  if (hasNonEmptyInlineContent(cleanedFirst)) {
-    nextChildren.push({ type: 'paragraph', children: cleanedFirst })
+  if (hasNonEmptyInlineContent(cleanedFirstBody)) {
+    nextChildren.push({ type: 'paragraph', children: cleanedFirstBody })
   }
   nextChildren.push(...node.children.slice(1))
   return {
@@ -322,106 +595,78 @@ function transformGithubAlert(node: MarkdownNode): MarkdownNode {
   }
 }
 
-function stripTrailingCloseFence(node: MarkdownNode): { matched: boolean; node?: MarkdownNode } {
-  if (node.type === 'paragraph' && node.children?.length) {
-    const lastChild = node.children[node.children.length - 1]
-    if (lastChild?.type === 'text' && typeof lastChild.value === 'string' && closeFencePattern.test(lastChild.value)) {
-      const cloned = cloneParagraphChildren(node)
-      const tail = cloned[cloned.length - 1]
-      cloned[cloned.length - 1] = {
-        ...tail,
-        value: (tail.value || '').replace(closeFencePattern, ''),
-      }
-      const cleaned = trimEmptyTextEdges(cloned)
-      return {
-        matched: true,
-        node: hasNonEmptyInlineContent(cleaned) ? { ...node, children: cleaned } : undefined,
-      }
-    }
-    return { matched: false }
-  }
-  if ((node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote') && node.children?.length) {
-    const lastIdx = node.children.length - 1
-    const nested = stripTrailingCloseFence(node.children[lastIdx])
-    if (nested.matched) {
-      const nextChildren = [...node.children.slice(0, lastIdx), ...(nested.node ? [nested.node] : [])]
-      return {
-        matched: true,
-        node: nextChildren.length > 0 ? { ...node, children: nextChildren } : undefined,
-      }
-    }
-  }
-  return { matched: false }
+function parseStandaloneOpenParagraph(node: MarkdownNode): ParsedOpenFence | null {
+  if (node.type !== 'paragraph' || !node.children?.length) return null
+  const lines = splitParagraphLines(node.children)
+  if (lines.length !== 1) return null
+  return parseOpenFenceLine(lines[0])
 }
 
-function transformContainers(nodes: MarkdownNode[]): MarkdownNode[] {
+function isStandaloneCloseParagraph(node: MarkdownNode): boolean {
+  if (node.type !== 'paragraph' || !node.children?.length) return false
+  const lines = splitParagraphLines(node.children)
+  return lines.length === 1 && isCloseFenceLine(lines[0])
+}
+
+function transformContainers(rawNodes: MarkdownNode[]): MarkdownNode[] {
+  const nodes = normalizeFenceBoundaries(rawNodes)
   const output: MarkdownNode[] = []
   let index = 0
+
   while (index < nodes.length) {
     const node = nodes[index]
-    const firstChild = node.type === 'paragraph' ? node.children?.[0] : undefined
-    const openMatch = firstChild?.type === 'text' && typeof firstChild.value === 'string'
-      ? openFencePattern.exec(firstChild.value)
-      : null
-    if (!openMatch) {
+    const opened = parseStandaloneOpenParagraph(node)
+    if (!opened) {
       output.push(node)
       index += 1
       continue
     }
-    const kind = openMatch[1].toLowerCase()
-    const rawTitle = (openMatch[2] || '').trim()
-    // Support single-line media embeds like `:::youtube dQw4w9WgXcQ Title :::`
-    if ((kind === 'youtube' || kind === 'bilibili' || kind === 'codepen') && /:::\s*$/.test(rawTitle) && firstChild?.value?.trim().endsWith(':::')) {
-      const builtSingle = buildContainerNode(kind, rawTitle.replace(/:::\s*$/, '').trim(), [])
+
+    if (opened.selfClosedSingleLine) {
+      const builtSingle = buildContainerNode(opened.kind, opened.titleText, opened.titleNodes, [])
       output.push(builtSingle || node)
       index += 1
       continue
     }
-    const strippedFirst = cloneParagraphChildren(node)
-    strippedFirst[0] = { ...strippedFirst[0], value: (strippedFirst[0].value || '').slice(openMatch[0].length) }
-    const lastInSame = strippedFirst[strippedFirst.length - 1]
-    if (lastInSame?.type === 'text' && typeof lastInSame.value === 'string' && closeFencePattern.test(lastInSame.value)) {
-      strippedFirst[strippedFirst.length - 1] = {
-        ...lastInSame,
-        value: lastInSame.value.replace(closeFencePattern, ''),
-      }
-      const cleaned = trimEmptyTextEdges(strippedFirst)
-      const bodyBlocks: MarkdownNode[] = []
-      if (hasNonEmptyInlineContent(cleaned)) bodyBlocks.push({ type: 'paragraph', children: cleaned })
-      output.push(buildContainerNode(kind, rawTitle, bodyBlocks) || node)
-      index += 1
-      continue
-    }
+
+    let depth = 1
     let closeIndex = -1
-    let strippedCloseBlock: MarkdownNode | undefined
     for (let cursor = index + 1; cursor < nodes.length; cursor += 1) {
-      const stripped = stripTrailingCloseFence(nodes[cursor])
-      if (stripped.matched) {
-        closeIndex = cursor
-        strippedCloseBlock = stripped.node
-        break
+      const innerOpen = parseStandaloneOpenParagraph(nodes[cursor])
+      if (innerOpen) {
+        if (!innerOpen.selfClosedSingleLine) depth += 1
+        continue
+      }
+      if (isStandaloneCloseParagraph(nodes[cursor])) {
+        depth -= 1
+        if (depth === 0) {
+          closeIndex = cursor
+          break
+        }
       }
     }
+
     if (closeIndex === -1) {
       output.push(node)
       index += 1
       continue
     }
-    const innerBlocks: MarkdownNode[] = []
-    const firstCleaned = trimEmptyTextEdges(strippedFirst)
-    if (hasNonEmptyInlineContent(firstCleaned)) innerBlocks.push({ type: 'paragraph', children: firstCleaned })
-    for (let cursor = index + 1; cursor < closeIndex; cursor += 1) innerBlocks.push(nodes[cursor])
-    if (strippedCloseBlock) innerBlocks.push(strippedCloseBlock)
-    output.push(buildContainerNode(kind, rawTitle, innerBlocks) || node)
+
+    const innerBlocks = nodes.slice(index + 1, closeIndex)
+    output.push(buildContainerNode(opened.kind, opened.titleText, opened.titleNodes, innerBlocks) || node)
     index = closeIndex + 1
   }
+
   return output
 }
 
-function visit(nodes: MarkdownNode[], base: string): MarkdownNode[] {
+function visit(nodes: MarkdownNode[], base: string, state: VisitState): MarkdownNode[] {
   const transformed = transformContainers(nodes).map((item) => transformGithubAlert(item))
   for (let i = 0; i < transformed.length; i += 1) {
     const node = transformed[i]
+    if (node.type === 'math' || node.type === 'inlineMath') {
+      state.hasMath = true
+    }
     if (node.type === 'code' && node.lang?.toLowerCase() === 'mermaid') {
       const rawDiagram = node.value || ''
       const staticSvg = renderStaticMermaidSvg(rawDiagram)
@@ -477,12 +722,21 @@ function visit(nodes: MarkdownNode[], base: string): MarkdownNode[] {
     if (node.type === 'html' && /<\s*script(?:\s|>|\/)/i.test(node.value || '')) {
       node.type = 'text'; node.value = '[script removed from Markdown]'; delete node.children; continue
     }
-    if (node.children) node.children = visit(node.children, base)
+    if (node.children) node.children = visit(node.children, base, state)
   }
   return transformed
 }
 
 export function remarkAurora(options: RemarkOptions = {}) {
   const base = options.base && options.base !== '/' ? options.base.replace(/\/$/, '') : ''
-  return (tree: MarkdownNode) => { if (tree.children) tree.children = visit(tree.children, base) }
+  return (tree: MarkdownNode, file?: RemarkFile) => {
+    const state: VisitState = { hasMath: false }
+    if (tree.children) tree.children = visit(tree.children, base, state)
+    if (file) {
+      file.data ||= {}
+      file.data.astro ||= {}
+      file.data.astro.frontmatter ||= {}
+      file.data.astro.frontmatter.hasMath = state.hasMath
+    }
+  }
 }

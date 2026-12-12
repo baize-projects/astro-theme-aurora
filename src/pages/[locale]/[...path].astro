@@ -1,5 +1,5 @@
 ---
-import { getCollection } from 'astro:content'
+import { getCollection, render } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PostCard from '../../components/PostCard.astro'
 import SearchDirectoryFallback from '../../components/SearchDirectoryFallback.astro'
@@ -33,6 +33,17 @@ const [allPosts, allPages] = await Promise.all([getCollection('posts'), getColle
 const route = resolveLocalizedRoute(Astro.params.path, allPosts, allPages, Astro.site, locale)
 const demo = isDemoBuild()
 const authorName = route.post ? resolveAuthorName(route.post.data.author, config.site.author) : undefined
+const activeContentEntry = route.isAbout && !demo
+  ? route.aboutPage
+  : route.isLinks
+    ? route.linksPage
+    : route.pageEntry || route.post
+const activeRendered = activeContentEntry ? await render(activeContentEntry) : undefined
+const activeEntryHasMath = activeContentEntry
+  ? (typeof activeRendered?.remarkPluginFrontmatter?.hasMath === 'boolean'
+    ? activeRendered.remarkPluginFrontmatter.hasMath
+    : hasMathBlocks(activeContentEntry.body || ''))
+  : false
 ---
 
 {route.isNotFound ? (
@@ -85,14 +96,14 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
     lang={locale}
     localeLinks={route.localeLinks}
     alternateLocaleLinks={route.alternateLocaleLinks}
-    hasMath={Boolean(!demo && route.aboutPage && hasMathBlocks(route.aboutPage.body || ''))}
+    hasMath={activeEntryHasMath}
   >
     {!demo && route.aboutPage
       ? <PageDetailView page={route.aboutPage} canonicalPath={route.defaultCurrentPath} locale={locale} eyebrow={`Aurora / ${messages.about}`} extraClass="about-showcase" />
       : <AboutShowcase locale={locale} />}
   </BaseLayout>
 ) : route.isLinks ? (
-  <BaseLayout title={`${messages.links} · ${config.site.title}`} description={messages.linksDescription} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
+  <BaseLayout title={`${messages.links} · ${config.site.title}`} description={messages.linksDescription} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks} hasMath={activeEntryHasMath}>
     <FriendLinks locale={locale} linksPage={route.linksPage} canonicalPath={route.defaultCurrentPath} />
   </BaseLayout>
 ) : route.isMoments ? (
@@ -100,7 +111,7 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
     <MomentsView locale={locale} />
   </BaseLayout>
 ) : route.pageEntry ? (
-  <BaseLayout title={`${route.pageEntry.data.title} · ${config.site.title}`} description={route.pageEntry.data.description} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks} hasMath={hasMathBlocks(route.pageEntry.body || '')}>
+  <BaseLayout title={`${route.pageEntry.data.title} · ${config.site.title}`} description={route.pageEntry.data.description} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks} hasMath={activeEntryHasMath}>
     <PageDetailView page={route.pageEntry} canonicalPath={route.defaultCurrentPath} locale={locale} />
   </BaseLayout>
 ) : route.post && route.manifest ? (
@@ -119,7 +130,7 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
     jsonLd={route.jsonLd}
     localeLinks={route.localeLinks}
     alternateLocaleLinks={route.alternateLocaleLinks}
-    hasMath={hasMathBlocks(route.post.body || '')}
+    hasMath={activeEntryHasMath}
   >
     <ArticleDetailView
       post={route.post}

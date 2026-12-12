@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { readZenState, setZenState, toggleZenState } from '../lib/zen'
 
 interface Props {
   zenLabel: string
@@ -14,26 +15,17 @@ function syncAvailability() {
   available.value = Boolean(document.querySelector('.article-main-grid'))
 }
 
-function applyZenState(next: boolean, persist = true) {
-  active.value = next
-  if (next) document.documentElement.dataset.zen = 'true'
-  else delete document.documentElement.dataset.zen
-  if (persist) {
-    try {
-      localStorage.setItem('aurora-zen', next ? 'true' : 'false')
-    } catch {
-      // Ignore storage failures in private browsing modes.
-    }
-  }
-  window.dispatchEvent(new CustomEvent('aurora:zen-changed', { detail: { zen: next } }))
-}
-
 function toggleZen() {
-  applyZenState(!active.value, true)
+  active.value = toggleZenState()
 }
 
 function onExternalToggle() {
   toggleZen()
+}
+
+function onZenChanged(event: Event) {
+  const detail = (event as CustomEvent<{ zen?: boolean }>).detail
+  active.value = typeof detail?.zen === 'boolean' ? detail.zen : document.documentElement.dataset.zen === 'true'
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -48,17 +40,13 @@ function onKeydown(event: KeyboardEvent) {
 
 function onPageLoad() {
   syncAvailability()
-  try {
-    const stored = localStorage.getItem('aurora-zen') === 'true'
-    applyZenState(stored, false)
-  } catch {
-    active.value = document.documentElement.dataset.zen === 'true'
-  }
+  active.value = setZenState(readZenState(), false)
 }
 
 onMounted(() => {
   onPageLoad()
   window.addEventListener('aurora:toggle-zen', onExternalToggle)
+  window.addEventListener('aurora:zen-changed', onZenChanged)
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('astro:page-load', onPageLoad)
   document.addEventListener('astro:after-swap', onPageLoad)
@@ -66,6 +54,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('aurora:toggle-zen', onExternalToggle)
+  window.removeEventListener('aurora:zen-changed', onZenChanged)
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('astro:page-load', onPageLoad)
   document.removeEventListener('astro:after-swap', onPageLoad)

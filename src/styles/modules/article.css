@@ -483,6 +483,10 @@ html.js .post-html .aurora-code-group.is-enhanced .aurora-code-group__panel:not(
 }
 .post-html .aurora-code-group pre::before { display: none; }
 .post-html .aurora-code-group .aurora-code-shell { margin: 0; border-radius: 0; }
+html.no-js .post-html .aurora-code-group .aurora-code-group__tabs { display: none; }
+html.no-js .post-html .aurora-code-group .aurora-code-group__panel + .aurora-code-group__panel { border-top: 1px solid var(--code-border); }
+html.no-js .post-html .aurora-code-group pre { padding-top: 2.85rem; }
+html.no-js .post-html .aurora-code-group pre::before { display: flex; }
 
 .post-html .aurora-code-shell { position: relative; margin: 1.6rem 0; }
 .post-html .aurora-code-shell > pre { margin: 0; }

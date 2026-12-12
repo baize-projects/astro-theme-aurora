@@ -107,9 +107,9 @@ const commentPath = normalizeRoutePath(linksPage?.data.commentPath || canonicalP
   )}
   {PageContent && (
     <div id="link-apply" class="links-apply-section">
+      <div class="post-html"><PageContent /></div>
       {hasCode && <CodeCopyIsland client:load messages={messages} />}
       {hasImages && <LightboxIsland client:load messages={messages} />}
-      <div class="post-html"><PageContent /></div>
     </div>
   )}
   {showComments && (

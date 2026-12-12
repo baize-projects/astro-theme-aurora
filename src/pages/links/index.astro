@@ -1,8 +1,9 @@
 ---
-import { getCollection } from 'astro:content'
+import { getCollection, render } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import FriendLinks from '../../components/FriendLinks.astro'
 import { config } from '../../lib/config'
+import { hasMathBlocks } from '../../lib/content'
 import { messagesFor } from '../../lib/i18n'
 import { buildStaticLocaleLinks } from '../../lib/locale-links'
 import { findLinksPage } from '../../lib/localized-route'
@@ -12,8 +13,14 @@ const messages = messagesFor('en')
 const pages = await getCollection('pages')
 const linksPage = !isDemoBuild() ? findLinksPage(pages, 'en') : undefined
 const { localeLinks, alternateLocaleLinks } = buildStaticLocaleLinks('/links/', true)
+const linksRendered = linksPage ? await render(linksPage) : undefined
+const linksHasMath = linksPage
+  ? (typeof linksRendered?.remarkPluginFrontmatter?.hasMath === 'boolean'
+    ? linksRendered.remarkPluginFrontmatter.hasMath
+    : hasMathBlocks(linksPage.body || ''))
+  : false
 ---
 
-<BaseLayout title={`${messages.links} · ${config.site.title}`} description={messages.linksDescription} canonicalPath="/links/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
+<BaseLayout title={`${messages.links} · ${config.site.title}`} description={messages.linksDescription} canonicalPath="/links/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks} hasMath={linksHasMath}>
   <FriendLinks locale="en" linksPage={linksPage} canonicalPath="/links/" />
 </BaseLayout>

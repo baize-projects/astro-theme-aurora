@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { extname, normalize, resolve } from 'node:path'
+import { extname, normalize, resolve, sep } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 const pagefindDir = resolve(root, 'dist/pagefind')
@@ -16,7 +16,13 @@ const contentTypes = {
   '.pagefind': 'application/octet-stream',
 }
 
-function resolvePagefindFile(url) {
+function ownsPagefindNamespace(url) {
+  if (!url) return false
+  const pathname = url.split(/[?#]/, 1)[0]
+  return pathname === '/pagefind' || pathname.startsWith(pagefindPrefix)
+}
+
+export function resolvePagefindFile(url) {
   if (!url?.startsWith(pagefindPrefix)) return null
   try {
     const raw = url.split(/[?#]/, 1)[0].slice(pagefindPrefix.length)
@@ -24,7 +30,7 @@ function resolvePagefindFile(url) {
     if (!decoded || decoded.includes('\\') || decoded.includes('\0')) return null
     if (decoded.split('/').some((segment) => !segment || segment === '.' || segment === '..')) return null
     const target = normalize(resolve(pagefindDir, decoded))
-    if (target === pagefindDir || !target.startsWith(`${pagefindDir}/`)) return null
+    if (target === pagefindDir || !target.startsWith(`${pagefindDir}${sep}`)) return null
     if (!existsSync(target) || !statSync(target).isFile()) return null
     return {
       body: readFileSync(target),
@@ -38,7 +44,14 @@ function resolvePagefindFile(url) {
 export function createDevPagefindMiddleware() {
   return (request, response, next) => {
     const asset = resolvePagefindFile(request.url)
-    if (!asset) return next()
+    if (!asset) {
+      if (ownsPagefindNamespace(request.url)) {
+        response.statusCode = 404
+        response.end('Not found')
+        return
+      }
+      return next()
+    }
     response.statusCode = 200
     response.setHeader('Content-Type', asset.contentType)
     response.setHeader('X-Content-Type-Options', 'nosniff')

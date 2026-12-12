@@ -1,5 +1,5 @@
 ---
-import { getCollection, type CollectionEntry } from 'astro:content'
+import { getCollection, render, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import ArticleDetailView from '../components/ArticleDetailView.astro'
 import { config } from '../lib/config'
@@ -33,6 +33,10 @@ const { localeLinks, alternateLocaleLinks } = buildPostLocaleLinks(publicAllPost
 const description = post.data.description || excerptFor(post)
 const image = post.data.cover || (config.seo.autoOgImage ? ogCardPathForPost(post, 'en') : undefined)
 const authorName = resolveAuthorName(post.data.author, config.site.author)
+const { remarkPluginFrontmatter } = await render(post)
+const postHasMath = typeof remarkPluginFrontmatter?.hasMath === 'boolean'
+  ? remarkPluginFrontmatter.hasMath
+  : hasMathBlocks(post.body || '')
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'BlogPosting',
@@ -61,7 +65,7 @@ const jsonLd = {
   jsonLd={jsonLd}
   localeLinks={localeLinks}
   alternateLocaleLinks={alternateLocaleLinks}
-  hasMath={hasMathBlocks(post.body || '')}
+  hasMath={postHasMath}
 >
   <ArticleDetailView
     post={post}

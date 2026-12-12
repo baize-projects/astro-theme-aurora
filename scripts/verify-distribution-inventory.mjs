@@ -17,6 +17,8 @@ export function verifySourceMapInventory(read = path => readFileSync(resolve(roo
   }
   const prism = JSON.parse(read('node_modules/prismjs/package.json'))
   assert.ok(distributionInventory.some(item => item.name === 'prismjs' && item.version === prism.version && item.license === prism.license && item.origin.includes('copied')), `${drift}: copied dynamic Prism metadata changed`)
+  const katex = JSON.parse(read('node_modules/katex/package.json'))
+  assert.ok(distributionInventory.some(item => item.name === 'katex' && item.version === katex.version && item.license === katex.license && item.origin.includes('copied')), `${drift}: copied local KaTeX metadata changed`)
   const maps = new Map()
   for (const item of distributionInventory.filter(item => item.sourceMap)) {
     if (!maps.has(item.sourceMap)) maps.set(item.sourceMap, JSON.parse(read(item.sourceMap)))

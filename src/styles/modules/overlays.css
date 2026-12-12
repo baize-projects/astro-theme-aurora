@@ -20,8 +20,8 @@
 .mobile-menu-locale a[aria-current='page'] { background: var(--main-gradient); color: #fff; }
 .mobile-menu-trigger, .mobile-menu-close { display: inline-grid; place-items: center; width: 2.35rem; height: 2.35rem; padding: .45rem; border: 0; border-radius: .55rem; background: rgba(20, 15, 40, .45); color: #fff; cursor: pointer; }
 .mobile-menu-trigger svg, .mobile-menu-close svg { width: 1.3rem; height: 1.3rem; }
-.mobile-menu-backdrop { position: fixed; z-index: 90; inset: 0; background: rgba(0, 0, 0, .55); backdrop-filter: blur(5px); }
-.mobile-menu-panel { position: fixed; z-index: 100; top: 0; right: 0; display: flex; width: min(88vw, 23rem); height: 100vh; flex-direction: column; padding: 1.3rem; overflow-y: auto; background: var(--background-primary-alt); box-shadow: -1rem 0 3rem rgba(0, 0, 0, .35); }
+.mobile-menu-backdrop { position: fixed; z-index: 1060; inset: 0; background: rgba(0, 0, 0, .55); backdrop-filter: blur(5px); }
+.mobile-menu-panel { position: fixed; z-index: 1070; top: 0; right: 0; display: flex; width: min(88vw, 23rem); height: 100vh; flex-direction: column; padding: 1.3rem; overflow-y: auto; background: var(--background-primary-alt); box-shadow: -1rem 0 3rem rgba(0, 0, 0, .35); }
 .mobile-menu-close { align-self: flex-end; background: var(--background-secondary); color: var(--text-bright); }
 .mobile-menu-brand { display: flex; flex-direction: column; align-items: center; margin: 1rem 0 1.2rem; text-align: center; }
 .mobile-menu-brand img { width: 5rem; height: 5rem; margin-bottom: .4rem; }
@@ -44,10 +44,12 @@
 
 #bot-container { position: fixed; z-index: 1000; bottom: 0; left: .85rem; width: 4.5rem; height: 4rem; pointer-events: none; }
 #bot-container.dia-widget--whale { width: 11rem; height: 12.75rem; left: .65rem; }
+#bot-container.is-minimized { width: auto; height: auto; bottom: .85rem; left: .75rem; }
 .dia-widget #Aurora-Dia--body { position: relative; display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: flex-end; --dia-width: 4.1rem; --dia-height: 3.15rem; --dia-hover-height: 3.75rem; --dia-platform-size: 3.75rem; --dia-platform-light: #b712ac; }
 .dia-widget--whale #Aurora-Dia--body { --dia-platform-size: 6.2rem; --dia-platform-light: #38bdf8; }
 .Aurora-Dia { position: absolute; z-index: 1; bottom: 1.8rem; width: var(--dia-width); height: var(--dia-height); padding: 0; border: .25rem solid var(--background-secondary); border-radius: 45%; background: var(--main-gradient); box-shadow: 0 0 .6rem rgba(36, 198, 220, .45); cursor: pointer; pointer-events: auto; animation: dia-breathe 3s linear infinite; }
-.Aurora-Dia:hover, .Aurora-Dia:focus-visible { height: var(--dia-hover-height); transform: translateY(-.4rem); border-color: var(--text-accent); outline: none; box-shadow: 0 0 .8rem var(--text-accent); animation: dia-shake .5s linear; }
+.Aurora-Dia:hover, .Aurora-Dia:focus-visible { height: var(--dia-hover-height); transform: translateY(-.4rem); border-color: var(--text-accent); box-shadow: 0 0 .8rem var(--text-accent); animation: dia-shake .5s linear; }
+.Aurora-Dia:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
 
 /* Authentic DeepSeek-chan (DaFeiYu) Live2D Cubism 5 Stage & Official Portrait Fallback */
 .Aurora-Dia.Aurora-Dia--whale {
@@ -71,6 +73,10 @@
   box-shadow: none;
   filter: drop-shadow(0 12px 26px rgba(56, 189, 248, .55));
   animation: none;
+}
+.Aurora-Dia.Aurora-Dia--whale:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
 }
 .whale-portrait-img {
   position: absolute;
@@ -140,6 +146,62 @@
   background: linear-gradient(130deg, #2563eb, #06b6d4);
   color: #fff;
 }
+.dia-companion-pill:focus-visible,
+.dia-minimize-btn:focus-visible,
+.dia-restore-pill:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+.dia-minimize-btn {
+  position: absolute;
+  z-index: 2;
+  left: 9.85rem;
+  bottom: 3.05rem;
+  display: inline-grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, #38bdf8 34%, var(--card-border));
+  border-radius: 50%;
+  background: var(--background-backdrop);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--text-dim);
+  font-size: .82rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color .18s ease, border-color .18s ease, background-color .18s ease;
+}
+.dia-minimize-btn:hover {
+  border-color: #38bdf8;
+  color: var(--text-bright);
+}
+.dia-restore-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .34rem .72rem;
+  border: 1px solid color-mix(in srgb, #38bdf8 42%, var(--card-border));
+  border-radius: 999px;
+  background: var(--background-backdrop);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text-bright);
+  font-size: .74rem;
+  font-weight: 800;
+  box-shadow: var(--accent-shadow);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.dia-restore-pill:hover {
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+html.no-js .dia-companion-pill,
+html.no-js .dia-minimize-btn { display: none; }
 
 .dia-chat-panel {
   position: absolute;
@@ -331,6 +393,7 @@
   font-size: .78rem;
 }
 .dia-chat-panel__input input:focus { border-color: #38bdf8; outline: none; }
+.dia-chat-panel__input input:focus-visible { border-color: #38bdf8; outline: 2px solid #38bdf8; outline-offset: 2px; }
 .dia-send-btn {
   padding: .4rem .78rem;
   border: 0;
@@ -356,10 +419,6 @@
 
 @keyframes dia-breathe { 0%,40%,80%,100% { height: var(--dia-height); transform: translateY(0); } 20%,60%,70%,90% { height: calc(var(--dia-height) + .2rem); transform: translateY(-.3rem); } 85% { height: 2.8rem; transform: translateY(-1rem); } }
 @keyframes whale-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-.36rem); } }
-@keyframes whale-tail-wag { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(11deg); } }
-@keyframes whale-ahoge-sway { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-10deg); } }
-@keyframes whale-fin-left { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-8deg); } }
-@keyframes whale-fin-right { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(8deg); } }
 @keyframes dia-blink { 0%,100% { transform: scaleY(.05); } 5%,95% { transform: scaleY(1); } }
 @keyframes dia-pulse { 0%,40%,80%,100% { box-shadow: 0 0 1.8rem var(--dia-platform-light), 0 0 2.8rem var(--dia-platform-light) inset; } 20%,60%,70%,90% { box-shadow: 0 0 4rem var(--dia-platform-light), 0 0 1.6rem var(--dia-platform-light) inset; } }
 @keyframes dia-tip-breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-.3rem); } }

@@ -62,7 +62,7 @@ const hasAnalytics = config.busuanzi.enabled
   || config.analytics.cloudflare.enabled
 ---
 <!doctype html>
-<html lang={locale} class="no-js" data-default-theme={config.theme.darkMode ? 'dark' : 'light'} style={gradientStyle}>
+<html lang={locale} class="no-js" data-theme={config.theme.darkMode ? 'dark' : 'light'} data-default-theme={config.theme.darkMode ? 'dark' : 'light'} style={gradientStyle}>
   <head>
     <script is:inline>
       (() => {
@@ -138,6 +138,7 @@ const hasAnalytics = config.busuanzi.enabled
         transition:persist="aurora-dia"
         client:idle
         locale={diaLocale}
+        localeMode={config.dia.locale}
         mascot={config.dia.mascot}
         avatar={config.dia.avatar ? publicAssetPath(config.dia.avatar) : ''}
         defaultPreview={publicAssetPath('/assets/deepseek-chan.png')}

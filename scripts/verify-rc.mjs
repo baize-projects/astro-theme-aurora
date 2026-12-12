@@ -19,6 +19,10 @@ import { renderStaticMermaidSvg } from '../src/lib/mermaid-lite.ts'
 import { collectAuthors } from '../src/lib/authors.ts'
 import { civilDateParts, formatCivilDateIso } from '../src/lib/dates.ts'
 import { wrapOgTitleLines } from '../src/lib/og-card.ts'
+import { renderChatMarkdown } from '../src/lib/dia/chat-markdown.ts'
+import { resolveDiaLocale } from '../src/lib/dia/copy.ts'
+import { buildDiaSystemPrompt, parseSseDelta } from '../src/lib/dia/ai-client.ts'
+import { createDevKatexMiddleware, resolveKatexAsset } from './dev-katex-assets.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/legacy-title-hash.json', import.meta.url), 'utf8'))
 for (const item of fixture) {
@@ -376,5 +380,167 @@ const codeGroupTree = {
 remarkAurora()(codeGroupTree)
 assert.equal(codeGroupTree.children.length, 1)
 assert.ok(codeGroupTree.children[0].data.hProperties.className.includes('aurora-code-group'))
+
+// Review Round 2 — P0-01 & P0-02: Foreign SVG <input>, SMIL <set>/<animate>, camelCase formAction, ping, and protocol-relative URLs
+const foreignAndSmilTree = {
+  type: 'root',
+  children: [
+    {
+      type: 'element',
+      tagName: 'svg',
+      properties: {},
+      children: [
+        {
+          type: 'element',
+          tagName: 'input',
+          properties: { type: 'checkbox', disabled: true },
+          children: [
+            { type: 'element', tagName: 'svg', properties: { onload: 'alert(1)' }, children: [] },
+            { type: 'element', tagName: 'img', properties: { src: 'https://cdn.jsdelivr.net/npm/x.png', onerror: 'alert(1)' }, children: [] },
+          ],
+        },
+        {
+          type: 'element',
+          tagName: 'a',
+          properties: { href: 'https://example.com' },
+          children: [
+            { type: 'element', tagName: 'set', properties: { attributeName: 'href', to: 'javascript:alert(1)' }, children: [] },
+            { type: 'element', tagName: 'animate', properties: { attributeName: 'href', values: 'javascript:alert(1)' }, children: [] },
+            { type: 'element', tagName: 'foreignObject', properties: {}, children: [] },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'element',
+      tagName: 'button',
+      properties: { form: 'f1', formAction: 'javascript:alert(1)' },
+      children: [{ type: 'text', value: 'Evil' }],
+    },
+    {
+      type: 'element',
+      tagName: 'button',
+      properties: { type: 'button', className: ['aurora-code-group__tab', 'active'], role: 'tab', 'data-code-tab': '0', formAction: 'javascript:alert(1)' },
+      children: [{ type: 'text', value: 'TS' }],
+    },
+    {
+      type: 'element',
+      tagName: 'a',
+      properties: { href: '//evil.example/payload', ping: ['https://tracker.example/p'] },
+      children: [{ type: 'text', value: 'Link' }],
+    },
+  ],
+}
+rehypeSecurity({ cdnMode: 'cn' })(foreignAndSmilTree)
+assert.equal(foreignAndSmilTree.children[0].children.length, 1, 'foreign <input> inside <svg> must be stripped')
+assert.equal(foreignAndSmilTree.children[0].children[0].children.length, 0, 'SMIL <set>, <animate>, and <foreignObject> must be stripped')
+assert.equal(foreignAndSmilTree.children.length, 3, 'arbitrary <button> must be removed while safe code-group tab button survives')
+assert.equal(foreignAndSmilTree.children[1].properties.formAction, undefined)
+assert.equal(foreignAndSmilTree.children[2].properties.href, undefined, 'protocol-relative external URL must be rejected')
+assert.equal(foreignAndSmilTree.children[2].properties.ping, undefined, 'ping tracking attribute must be stripped')
+
+// Review Round 2 — P0-03 & P2-01: Linear-time Mermaid edge matching, undirected `---` edges, and `RL` label spacing
+const redosStart = performance.now()
+assert.equal(renderStaticMermaidSvg(`flowchart LR\n  A --${' '.repeat(1800)}X`), undefined)
+assert.equal(renderStaticMermaidSvg(`flowchart LR\n  A --${' '.repeat(8000)}X`), undefined)
+assert.ok(performance.now() - redosStart < 80, 'Mermaid unclosed edge dash input must complete in linear time (<80ms)')
+
+const undirectedSvg = renderStaticMermaidSvg('flowchart LR\n  A --- B')
+assert.ok(undirectedSvg && !undirectedSvg.includes('marker-end='), 'undirected `---` edge must not carry arrowhead marker-end')
+const rlSvg = renderStaticMermaidSvg('flowchart RL\n  A[Start] -->|Very long reverse direction label| B[Finish]')
+assert.ok(rlSvg?.startsWith('<svg'), 'RL flowchart with long edge label must render cleanly')
+
+// Review Round 2 — P1-02: Accurate hasMathBlocks() & AST remarkAurora frontmatter.hasMath
+assert.equal(hasMathBlocks('````md\n```ts\nconst x = 1\n```\n````\n$E=mc^2$'), true)
+assert.equal(hasMathBlocks('`` ` `` and $E=mc^2$'), true)
+assert.equal(hasMathBlocks('$a +\nb$'), true)
+assert.equal(hasMathBlocks('costs $10 and costs $20'), true)
+assert.equal(hasMathBlocks('price is $100 today'), false)
+assert.equal(hasMathBlocks('> ```bash\n> echo $1+$2\n> ```'), false)
+assert.equal(hasMathBlocks('    const x = $1 + $2'), false)
+assert.equal(hasMathBlocks('\\(x+1\\) and \\[y+2\\]'), false)
+
+const mathFile = { data: {} }
+remarkAurora()({ type: 'root', children: [{ type: 'paragraph', children: [{ type: 'inlineMath', value: 'x^2' }] }] }, mathFile)
+assert.equal(mathFile.data.astro.frontmatter.hasMath, true)
+const plainFile = { data: {} }
+remarkAurora()({ type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'No math' }] }] }, plainFile)
+assert.equal(plainFile.data.astro.frontmatter.hasMath, false)
+
+// Review Round 2 — P1-03: Nested custom containers, GFM table trailing `:::`, and rich inline AST titles
+const nestedAndRichTree = {
+  type: 'root',
+  children: [
+    {
+      type: 'paragraph',
+      children: [
+        { type: 'text', value: ':::details 查看 ' },
+        { type: 'inlineCode', value: 'foo()' },
+        { type: 'text', value: ' 详情' },
+      ],
+    },
+    { type: 'paragraph', children: [{ type: 'text', value: ':::code-group' }] },
+    { type: 'code', lang: 'ts', meta: 'title="a.ts"', value: 'const a = 1' },
+    { type: 'paragraph', children: [{ type: 'text', value: ':::' }] },
+    {
+      type: 'table',
+      children: [
+        { type: 'tableRow', children: [{ type: 'tableCell', children: [{ type: 'text', value: 'Col1' }] }, { type: 'tableCell', children: [{ type: 'text', value: 'Col2' }] }] },
+        { type: 'tableRow', children: [{ type: 'tableCell', children: [{ type: 'text', value: ':::' }] }, { type: 'tableCell', children: [] }] },
+      ],
+    },
+    {
+      type: 'blockquote',
+      children: [
+        {
+          type: 'paragraph',
+          children: [
+            { type: 'text', value: '[!TIP] 使用 ' },
+            { type: 'inlineCode', value: 'pnpm dev' },
+            { type: 'text', value: ' 启动\n正文说明' },
+          ],
+        },
+      ],
+    },
+  ],
+}
+remarkAurora()(nestedAndRichTree)
+assert.equal(nestedAndRichTree.children.length, 2, 'outer :::details must wrap nested :::code-group and close at table trailing :::')
+assert.equal(nestedAndRichTree.children[0].data.hName, 'details')
+assert.equal(nestedAndRichTree.children[0].children[0].children.some((n) => n.type === 'inlineCode' && n.value === 'foo()'), true, 'details summary must keep inlineCode AST')
+assert.equal(nestedAndRichTree.children[0].children[1].data.hProperties.className.includes('aurora-code-group'), true, 'inner :::code-group must transform inside :::details')
+assert.equal(nestedAndRichTree.children[0].children[2].children.length, 1, 'bogus trailing ::: row must be stripped from table')
+assert.equal(nestedAndRichTree.children[1].children[0].children[0].children.some((n) => n.type === 'inlineCode' && n.value === 'pnpm dev'), true, 'GFM alert title must keep inlineCode AST')
+
+// Review Round 2 — P1-04, P1-06 & P2-01: CRLF Shiki directives, Dia chat-markdown `$` safety, locale resolution, and dev KaTeX 404
+const crlfExtracted = extractCodeDirectives('const oldVal = 1 // [!code --]\r\nconst newVal = 2 // [!code ++] [!code focus]\r\n')
+assert.deepEqual(crlfExtracted.lineClasses.get(1), ['diff-remove'])
+assert.deepEqual(crlfExtracted.lineClasses.get(2), ['diff-add', 'focused-line'])
+assert.ok(!crlfExtracted.cleanedCode.includes('[!code'))
+
+const dollarCodeMd = renderChatMarkdown("前缀文本\n```c++\r\nconst char* s = \"$$ $& $' $`\";\r\n```\n<img src=x onerror=alert(1)>")
+assert.ok(dollarCodeMd.includes('$$ $&amp; $&#39; $`'), 'String.replace special $ patterns inside code blocks must not corrupt output')
+assert.ok(!dollarCodeMd.includes('<img'), 'raw HTML in chat markdown must remain escaped')
+
+assert.equal(resolveDiaLocale('auto', 'en', 'whale'), 'zh-CN')
+assert.equal(resolveDiaLocale('auto', 'zh-TW', 'whale'), 'zh-TW')
+assert.equal(resolveDiaLocale('auto', 'en', 'classic'), 'en')
+assert.equal(resolveDiaLocale('en', 'zh-CN', 'whale'), 'en')
+assert.ok(!buildDiaSystemPrompt('ctx', 'en').includes('中文要点列表'))
+assert.ok(buildDiaSystemPrompt('ctx', 'zh-CN').includes('简体中文'))
+assert.ok(buildDiaSystemPrompt('ctx', 'zh-TW').includes('繁體中文'))
+assert.deepEqual(parseSseDelta('{"choices":[{"delta":{"reasoning":"r","content":"c"}}]}'), { reasoning: 'r', content: 'c' })
+
+assert.ok(resolveKatexAsset('/_astro/katex/katex.min.css')?.contentType.includes('text/css'))
+assert.equal(resolveKatexAsset('/_astro/katex/%2e%2e/package.json'), null)
+let nextCalled = false
+let blockedStatus = 0
+createDevKatexMiddleware()(
+  { url: '/_astro/katex/%2e%2e/package.json' },
+  { set statusCode(code) { blockedStatus = code }, setHeader() {}, end() {} },
+  () => { nextCalled = true },
+)
+assert.equal(blockedStatus, 404)
+assert.equal(nextCalled, false, 'invalid request inside /_astro/katex/ namespace must not fall through to Vite')
 
 console.log(`Verified ${fixture.length} legacy title-hash cases and provider identity modes`)

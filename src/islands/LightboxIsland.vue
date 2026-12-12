@@ -38,35 +38,57 @@ function onDialogClose(event: Event) {
   }
 }
 
+function resolveCssVariablesInAttribute(rawValue: string, rootStyle: CSSStyleDeclaration): string {
+  if (!rawValue.includes('var(')) return rawValue
+  return rawValue.replace(/var\(\s*(--[A-Za-z0-9_-]+)(?:\s*,\s*([^)]+))?\)/g, (_m, varName: string, fallback?: string) => {
+    const val = rootStyle.getPropertyValue(varName).trim()
+    return val || (fallback ? fallback.trim() : '#94a3b8')
+  })
+}
+
 function serializeSvgForLightbox(svg: SVGSVGElement): string {
   const clone = svg.cloneNode(true) as SVGSVGElement
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+
+  // Defense-in-depth: strip any script/foreignObject elements and inline event attributes before serialization
+  clone.querySelectorAll('script, foreignObject').forEach((el) => el.remove())
+
+  const rootStyle = getComputedStyle(document.documentElement)
+  const elements = [clone, ...clone.querySelectorAll('*')]
+  for (const el of elements) {
+    for (const attr of [...el.attributes]) {
+      if (attr.name.toLowerCase().startsWith('on')) {
+        el.removeAttribute(attr.name)
+      } else if (attr.value.includes('var(')) {
+        el.setAttribute(attr.name, resolveCssVariablesInAttribute(attr.value, rootStyle))
+      }
+    }
+  }
+
   const viewBox = clone.getAttribute('viewBox')
   if (viewBox) {
-    const [, , vw, vh] = viewBox.trim().split(/[\s,]+/).map(Number)
-    if (Number.isFinite(vw) && vw > 0 && !clone.getAttribute('width')) clone.setAttribute('width', String(vw))
-    if (Number.isFinite(vh) && vh > 0 && !clone.getAttribute('height')) clone.setAttribute('height', String(vh))
-    // Prepend theme-accurate background plate so standalone SVG inside <img> has clean contrast
-    const rootStyle = getComputedStyle(document.documentElement)
+    const [minX, minY, vw, vh] = viewBox.trim().split(/[\s,]+/).map(Number)
+    const widthAttr = (clone.getAttribute('width') || '').trim()
+    const heightAttr = (clone.getAttribute('height') || '').trim()
+    if (Number.isFinite(vw) && vw > 0 && (!widthAttr || widthAttr.endsWith('%'))) {
+      clone.setAttribute('width', String(vw))
+    }
+    if (Number.isFinite(vh) && vh > 0 && (!heightAttr || heightAttr.endsWith('%'))) {
+      clone.setAttribute('height', String(vh))
+    }
+    // Prepend theme-accurate background plate matching exact viewBox origin (including negative minX/minY)
     const bgPlate = rootStyle.getPropertyValue('--background-primary').trim() || '#10131c'
     const plate = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
-    plate.setAttribute('x', '0')
-    plate.setAttribute('y', '0')
-    plate.setAttribute('width', String(vw || '100%'))
-    plate.setAttribute('height', String(vh || '100%'))
+    plate.setAttribute('x', String(Number.isFinite(minX) ? minX : 0))
+    plate.setAttribute('y', String(Number.isFinite(minY) ? minY : 0))
+    plate.setAttribute('width', String(Number.isFinite(vw) && vw > 0 ? vw : '100%'))
+    plate.setAttribute('height', String(Number.isFinite(vh) && vh > 0 ? vh : '100%'))
     plate.setAttribute('rx', '12')
     plate.setAttribute('fill', bgPlate)
     clone.insertBefore(plate, clone.firstChild)
   }
 
-  const rootStyle = getComputedStyle(document.documentElement)
-  const rawXml = new XMLSerializer().serializeToString(clone)
-  // Resolve host CSS custom properties so isolated <img> SVG context renders exact theme colors
-  const resolvedXml = rawXml.replace(/var\(\s*(--[A-Za-z0-9_-]+)(?:\s*,\s*([^)]+))?\)/g, (_m, varName: string, fallback?: string) => {
-    const val = rootStyle.getPropertyValue(varName).trim()
-    return val || (fallback ? fallback.trim() : '#94a3b8')
-  })
-
+  const resolvedXml = new XMLSerializer().serializeToString(clone)
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(resolvedXml)}`
 }
 
@@ -138,7 +160,7 @@ function toggleZoom() {
 
 function onKeydown(event: KeyboardEvent) {
   if (!open.value) return
-  if (event.key === 'Escape') close()
+  if (event.key === 'Escape') { event.preventDefault(); close() }
   else if (event.key === 'ArrowLeft') { event.preventDefault(); previous() }
   else if (event.key === 'ArrowRight') { event.preventDefault(); next() }
   else if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomIn() }
@@ -180,30 +202,37 @@ onMounted(() => {
     document.removeEventListener('keydown', onKeydown)
   })
 })
-
 onUnmounted(() => cleanups.forEach((cleanup) => cleanup()))
 </script>
 
 <template>
-  <dialog ref="dialogRef" v-if="open" class="lightbox-dialog" @click.self="close" @close="onDialogClose" @cancel.prevent="close">
+  <dialog
+    v-if="open"
+    ref="dialogRef"
+    class="lightbox-dialog"
+    :aria-label="currentItem.alt || props.messages.closeImage"
+    @close="onDialogClose"
+    @click.self="close"
+  >
     <div class="lightbox-toolbar">
       <span v-if="hasMultiple" class="lightbox-counter">{{ currentIndex + 1 }} / {{ gallery.length }}</span>
       <button
         class="lightbox-tool-btn"
         type="button"
-        :aria-label="props.messages.zoomOut || 'Zoom out'"
         :disabled="zoom <= 1"
+        :aria-label="props.messages.zoomOut || 'Zoom out'"
         @click="zoomOut"
       >−</button>
       <button
         class="lightbox-tool-btn"
         type="button"
-        :aria-label="props.messages.zoomIn || 'Zoom in'"
         :disabled="zoom >= 2.5"
+        :aria-label="props.messages.zoomIn || 'Zoom in'"
         @click="zoomIn"
       >+</button>
       <button class="lightbox-close" type="button" :aria-label="props.messages.closeImage" @click="close">×</button>
     </div>
+
     <button
       v-if="hasMultiple"
       class="lightbox-nav lightbox-nav--prev"
@@ -211,13 +240,18 @@ onUnmounted(() => cleanups.forEach((cleanup) => cleanup()))
       :aria-label="props.messages.previousImage || 'Previous image'"
       @click="previous"
     >‹</button>
+
     <img
-      :class="{ 'lightbox-image--vector': currentItem.vectorLike, 'lightbox-image--zoomed': zoom > 1 }"
-      :style="zoom !== 1 ? { transform: `scale(${zoom})` } : undefined"
       :src="currentItem.src"
       :alt="currentItem.alt"
-      @dblclick="toggleZoom"
+      :class="{
+        'lightbox-image--vector': currentItem.vectorLike,
+        'lightbox-image--zoomed': zoom > 1,
+      }"
+      :style="{ transform: `scale(${zoom})` }"
+      @click="toggleZoom"
     />
+
     <button
       v-if="hasMultiple"
       class="lightbox-nav lightbox-nav--next"

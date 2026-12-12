@@ -13,6 +13,7 @@ const props = withDefaults(defineProps<{
 })
 
 const cleanups: (() => void)[] = []
+let codeGroupCounter = 0
 
 function legacyCopyText(text: string): boolean {
   try {
@@ -44,6 +45,22 @@ async function writeClipboard(text: string): Promise<boolean> {
   return legacyCopyText(text)
 }
 
+function extractCopyableCode(pre: HTMLPreElement): string {
+  const codeEl = pre.querySelector('code')
+  if (!codeEl) return ''
+  if (!codeEl.querySelector('.line.diff-remove')) {
+    return codeEl.textContent || ''
+  }
+  const clone = codeEl.cloneNode(true) as HTMLElement
+  clone.querySelectorAll('.line.diff-remove').forEach((line) => {
+    if (line.nextSibling?.nodeType === Node.TEXT_NODE && /^\r?\n$/.test(line.nextSibling.nodeValue || '')) {
+      line.nextSibling.remove()
+    }
+    line.remove()
+  })
+  return clone.textContent || ''
+}
+
 function countPreLines(pre: HTMLPreElement): number {
   const shikiLines = pre.querySelectorAll('code > .line').length
   if (shikiLines > 0) return shikiLines
@@ -70,6 +87,19 @@ function setupCodeGroups() {
     const panels = [...group.querySelectorAll<HTMLElement>(':scope > .aurora-code-group__panels > .aurora-code-group__panel')]
     if (tabs.length === 0 || panels.length === 0) continue
 
+    const groupUid = ++codeGroupCounter
+    tabs.forEach((tab, idx) => {
+      const panel = panels[idx]
+      const tabId = `aurora-cg-${groupUid}-tab-${idx}`
+      const panelId = `aurora-cg-${groupUid}-panel-${idx}`
+      tab.id = tabId
+      if (panel) {
+        tab.setAttribute('aria-controls', panelId)
+        panel.id = panelId
+        panel.setAttribute('aria-labelledby', tabId)
+      }
+    })
+
     const activate = (targetIdx: number, focusTab = false) => {
       tabs.forEach((tab, idx) => {
         const isActive = idx === targetIdx
@@ -94,6 +124,12 @@ function setupCodeGroups() {
         } else if (event.key === 'ArrowLeft') {
           event.preventDefault()
           activate((idx - 1 + tabs.length) % tabs.length, true)
+        } else if (event.key === 'Home') {
+          event.preventDefault()
+          activate(0, true)
+        } else if (event.key === 'End') {
+          event.preventDefault()
+          activate(tabs.length - 1, true)
         }
       }
       tab.addEventListener('click', onClick)
@@ -127,7 +163,7 @@ function setupCodeBlocks() {
       button.setAttribute('aria-label', props.messages.copy)
       button.textContent = props.messages.copy
       const handler = async () => {
-        const text = pre.querySelector('code')?.textContent || ''
+        const text = extractCopyableCode(pre)
         const copied = await writeClipboard(text)
         button.textContent = copied ? props.messages.copied : props.messages.unavailable
         window.setTimeout(() => { button.textContent = props.messages.copy }, 1400)
@@ -207,14 +243,16 @@ function setupFootnotePopovers() {
   const refs = [...document.querySelectorAll<HTMLAnchorElement>('.post-html a[data-footnote-ref]')]
   if (refs.length === 0) return
 
+  const popoverId = 'aurora-footnote-tooltip'
   const popover = document.createElement('div')
+  popover.id = popoverId
   popover.className = 'aurora-footnote-popover'
   popover.setAttribute('role', 'tooltip')
   popover.hidden = true
   document.body.append(popover)
-  cleanups.push(() => popover.remove())
 
   let hideTimer: ReturnType<typeof setTimeout> | undefined
+  let activeRef: HTMLAnchorElement | null = null
 
   const cancelHide = () => {
     if (hideTimer) {
@@ -223,11 +261,23 @@ function setupFootnotePopovers() {
     }
   }
 
+  const hidePopover = () => {
+    cancelHide()
+    popover.hidden = true
+    if (activeRef && activeRef.getAttribute('aria-describedby') === popoverId) {
+      activeRef.removeAttribute('aria-describedby')
+    }
+    activeRef = null
+  }
+
+  cleanups.push(() => {
+    hidePopover()
+    popover.remove()
+  })
+
   const scheduleHide = () => {
     cancelHide()
-    hideTimer = setTimeout(() => {
-      popover.hidden = true
-    }, 150)
+    hideTimer = setTimeout(hidePopover, 150)
   }
 
   const showFor = (refEl: HTMLAnchorElement) => {
@@ -244,6 +294,11 @@ function setupFootnotePopovers() {
     if (!text) return
 
     cancelHide()
+    if (activeRef && activeRef !== refEl && activeRef.getAttribute('aria-describedby') === popoverId) {
+      activeRef.removeAttribute('aria-describedby')
+    }
+    activeRef = refEl
+    refEl.setAttribute('aria-describedby', popoverId)
     popover.textContent = text
     popover.hidden = false
 
@@ -267,11 +322,11 @@ function setupFootnotePopovers() {
 
   const onKeydown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !popover.hidden) {
-      popover.hidden = true
+      hidePopover()
     }
   }
   const onScroll = () => {
-    if (!popover.hidden) popover.hidden = true
+    if (!popover.hidden) hidePopover()
   }
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('scroll', onScroll, { passive: true })
@@ -284,15 +339,18 @@ function setupFootnotePopovers() {
   for (const refEl of refs) {
     const onEnter = () => showFor(refEl)
     const onLeave = () => scheduleHide()
+    const onClick = () => hidePopover()
     refEl.addEventListener('mouseenter', onEnter)
     refEl.addEventListener('mouseleave', onLeave)
     refEl.addEventListener('focus', onEnter)
     refEl.addEventListener('blur', onLeave)
+    refEl.addEventListener('click', onClick)
     cleanups.push(() => {
       refEl.removeEventListener('mouseenter', onEnter)
       refEl.removeEventListener('mouseleave', onLeave)
       refEl.removeEventListener('focus', onEnter)
       refEl.removeEventListener('blur', onLeave)
+      refEl.removeEventListener('click', onClick)
     })
   }
 }

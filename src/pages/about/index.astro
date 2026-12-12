@@ -1,5 +1,5 @@
 ---
-import { getCollection } from 'astro:content'
+import { getCollection, render } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import AboutShowcase from '../../components/AboutShowcase.astro'
 import PageDetailView from '../../components/PageDetailView.astro'
@@ -17,9 +17,15 @@ const aboutPage = !demo ? findAboutPage(pages, 'en') : undefined
 const { localeLinks, alternateLocaleLinks } = buildStaticLocaleLinks('/about/', true)
 const title = aboutPage ? `${aboutPage.data.title} · ${config.site.title}` : 'About Aurora 3'
 const description = aboutPage?.data.description || messages.aboutIntro
+const aboutRendered = aboutPage ? await render(aboutPage) : undefined
+const aboutHasMath = aboutPage
+  ? (typeof aboutRendered?.remarkPluginFrontmatter?.hasMath === 'boolean'
+    ? aboutRendered.remarkPluginFrontmatter.hasMath
+    : hasMathBlocks(aboutPage.body || ''))
+  : false
 ---
 
-<BaseLayout title={title} description={description} canonicalPath="/about/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks} hasMath={Boolean(aboutPage && hasMathBlocks(aboutPage.body || ''))}>
+<BaseLayout title={title} description={description} canonicalPath="/about/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks} hasMath={aboutHasMath}>
   {aboutPage
     ? <PageDetailView page={aboutPage} canonicalPath="/about/" locale="en" eyebrow={`Aurora / ${messages.about}`} extraClass="about-showcase" />
     : <AboutShowcase locale="en" />}

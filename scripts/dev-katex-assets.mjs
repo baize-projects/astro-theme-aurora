@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { extname, normalize, resolve } from 'node:path'
+import { extname, normalize, resolve, sep } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 const katexDistDir = resolve(root, 'node_modules/katex/dist')
@@ -12,7 +12,13 @@ const contentTypes = {
   '.ttf': 'font/ttf',
 }
 
-function resolveKatexAsset(url) {
+function ownsKatexNamespace(url) {
+  if (!url) return false
+  const pathname = url.split(/[?#]/, 1)[0]
+  return pathname === '/_astro/katex' || pathname.startsWith(katexPrefix)
+}
+
+export function resolveKatexAsset(url) {
   if (!url?.startsWith(katexPrefix)) return null
   try {
     const raw = url.split(/[?#]/, 1)[0].slice(katexPrefix.length)
@@ -20,7 +26,7 @@ function resolveKatexAsset(url) {
     if (!decoded || decoded.includes('\\') || decoded.includes('\0')) return null
     if (decoded.split('/').some((segment) => !segment || segment === '.' || segment === '..')) return null
     const target = normalize(resolve(katexDistDir, decoded))
-    if (target === katexDistDir || !target.startsWith(`${katexDistDir}/`)) return null
+    if (target === katexDistDir || !target.startsWith(`${katexDistDir}${sep}`)) return null
     if (!existsSync(target) || !statSync(target).isFile()) return null
     return {
       body: readFileSync(target),
@@ -34,7 +40,14 @@ function resolveKatexAsset(url) {
 export function createDevKatexMiddleware() {
   return (request, response, next) => {
     const asset = resolveKatexAsset(request.url)
-    if (!asset) return next()
+    if (!asset) {
+      if (ownsKatexNamespace(request.url)) {
+        response.statusCode = 404
+        response.end('Not found')
+        return
+      }
+      return next()
+    }
     response.statusCode = 200
     response.setHeader('Content-Type', asset.contentType)
     response.setHeader('X-Content-Type-Options', 'nosniff')

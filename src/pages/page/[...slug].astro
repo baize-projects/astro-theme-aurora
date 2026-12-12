@@ -1,5 +1,5 @@
 ---
-import { getCollection, type CollectionEntry } from 'astro:content'
+import { getCollection, render, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PageDetailView from '../../components/PageDetailView.astro'
 import { config } from '../../lib/config'
@@ -20,8 +20,12 @@ const slug = pageSlug(page)
 const canonicalPath = `/page/${slug}/`
 const allPages = await getCollection('pages', isPublicPost)
 const { localeLinks, alternateLocaleLinks } = buildCustomPageLocaleLinks(allPages, page, 'en')
+const { remarkPluginFrontmatter } = await render(page)
+const pageHasMath = typeof remarkPluginFrontmatter?.hasMath === 'boolean'
+  ? remarkPluginFrontmatter.hasMath
+  : hasMathBlocks(page.body || '')
 ---
 
-<BaseLayout title={`${page.data.title} · ${config.site.title}`} description={page.data.description} canonicalPath={canonicalPath} lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks} hasMath={hasMathBlocks(page.body || '')}>
+<BaseLayout title={`${page.data.title} · ${config.site.title}`} description={page.data.description} canonicalPath={canonicalPath} lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks} hasMath={pageHasMath}>
   <PageDetailView page={page} canonicalPath={canonicalPath} locale="en" />
 </BaseLayout>

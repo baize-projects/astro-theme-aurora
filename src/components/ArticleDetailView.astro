@@ -167,11 +167,11 @@ const showViewsBadge = valineVisitor || walineVisitor || twikooVisitor || busuan
           <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="inline" />
         </div>
       )}
+      <div class="post-html"><Content /></div>
       {hasProseEnhancements && <CodeCopyIsland client:load messages={messages} collapseLines={config.article.code.collapseLines} />}
       {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
       {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
       {(hasImages || hasMermaid) && <LightboxIsland client:load messages={messages} />}
-      <div class="post-html"><Content /></div>
       {showShareBar && (
         <ArticleShareBarIsland
           client:idle
