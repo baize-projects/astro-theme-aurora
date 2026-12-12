@@ -11,10 +11,13 @@ export {
   prefixLogicalBase,
   publicAssetPath,
   resolveInternalHref,
+  resolvePostCover,
+  resolveRuntimeAsset,
   sitePath,
   stripLocalePath,
   withBase,
   withoutBase,
+  type RuntimeAssetOptions,
 } from './routing/paths.ts'
 export {
   assertNoRouteCollisions,
@@ -26,6 +29,7 @@ export {
   postAliasesForLocale,
   postPath,
   postSlug,
+  resolvePageSlug,
   resolvePostPath,
   routeManifestEntry,
   routeManifestEntryForLocale,

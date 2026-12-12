@@ -1,7 +1,7 @@
 ---
 import packageInfo from '../../package.json'
-import { config, footerLinksFor, profileShapeClass } from '../lib/config'
-import { localizedSitePath, publicAssetPath } from '../lib/routing'
+import { config, footerLinksFor, optionalSiteAsset, profileShapeClass } from '../lib/config'
+import { localizedSitePath } from '../lib/routing'
 import { demoFooter, demoProfile, isDemoBuild, runningDays } from '../lib/showcase'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { safeExternalUrl } from '../lib/urls'
@@ -19,7 +19,7 @@ const busuanziEnabled = !demo && config.busuanzi.enabled
 const customColumns = footerLinksFor(locale)
 const currentYear = new Date().getFullYear()
 const startYear = startedDate ? new Date(`${startedDate}T00:00:00Z`).getUTCFullYear() : currentYear
-const avatar = profile?.avatar || config.site.avatar
+const avatar = optionalSiteAsset(profile?.avatar || config.site.avatar)
 const policeLink = safeExternalUrl(config.footer.beian.policeLink)
 const beianLink = safeExternalUrl(config.footer.beian.link)
 ---
@@ -78,6 +78,6 @@ const beianLink = safeExternalUrl(config.footer.beian.link)
       </dl>}
       {demo && <small class="footer-fixture-note">{messages.demoStats}</small>}
     </div>
-    {config.footer.showAvatar && (avatar ? <img class:list={["footer-avatar", profileShapeClass()]} src={publicAssetPath(avatar)} alt={demo ? profile?.name : ''} loading="lazy" /> : <span class="footer-avatar footer-avatar--mark" aria-hidden="true">✦</span>)}
+    {config.footer.showAvatar && (avatar ? <img class:list={["footer-avatar", profileShapeClass()]} src={avatar} alt={demo ? profile?.name : ''} loading="lazy" /> : <span class="footer-avatar footer-avatar--mark" aria-hidden="true">✦</span>)}
   </div>
 </footer>

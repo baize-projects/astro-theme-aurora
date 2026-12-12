@@ -1,4 +1,5 @@
 import type { CollectionEntry } from 'astro:content'
+import { isAllowedCnResourceUrl } from './cn-policy.ts'
 import { config } from './config.ts'
 import { detectSocialIcon, type SocialIconName } from './config-schema.ts'
 import { countWords, slugify, type AuthorData } from './content.ts'
@@ -88,7 +89,13 @@ function describeAuthor(author: AuthorData, locale: AuroraLocale): AuthorDescrip
   const isDefaultFallback = !matched && author.slug === 'blog-author' && author.name === 'Aurora'
   const name = matched?.entry.name || (isDefaultFallback ? config.site.author : (author.name || config.site.author))
   const slug = slugify(matched?.entry.slug || (!isDefaultFallback ? author.slug : '') || matched?.key || name) || 'blog-author'
-  const avatar = matched?.entry.avatar || author.avatar || config.site.avatar || config.site.logo || '/favicon.svg'
+  const avatarCandidates = [matched?.entry.avatar, author.avatar, config.site.avatar, config.site.logo]
+  const permittedAvatar = avatarCandidates.find((candidate) => {
+    const trimmed = candidate?.trim()
+    if (!trimmed) return false
+    return config.siteMeta.cdn !== 'cn' || isAllowedCnResourceUrl(trimmed, config.site.url)
+  })
+  const avatar = permittedAvatar || '/favicon.svg'
   const description = matched?.entry.description || author.description || config.site.description
   const socials = matched
     ? normalizeSocialList(author.socials, matched.entry.socials)

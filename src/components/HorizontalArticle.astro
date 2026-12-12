@@ -1,24 +1,24 @@
 ---
 import type { CollectionEntry } from 'astro:content'
-import { config } from '../lib/config'
-import { resolveAuthorAvatar, resolveAuthorName } from '../lib/content'
+import { config, siteAuthorAvatar, sitePostCover } from '../lib/config'
+import { resolveAuthorName } from '../lib/content'
 import { excerptFor } from '../lib/posts'
-import { categoryPath, postPath, publicAssetPath } from '../lib/routing'
+import { categoryPath, postPath } from '../lib/routing'
 import type { AuroraLocale } from '../lib/i18n'
 import { messagesFor } from '../lib/i18n'
 import TagList from './TagList.astro'
 
 interface Props { post: CollectionEntry<'posts'>; feature?: boolean; locale?: AuroraLocale }
 const { post, feature = true, locale = 'en' } = Astro.props
-const cover = post.data.cover || '/assets/default-cover.jpg'
+const coverSrc = sitePostCover(post.data.cover)
 const messages = messagesFor(locale)
 const authorName = resolveAuthorName(post.data.author, config.site.author)
-const authorAvatar = resolveAuthorAvatar(post.data.author, config.site.avatar, config.site.logo)
+const authorAvatarSrc = siteAuthorAvatar(post.data.author.avatar)
 ---
 
 <article class="horizontal-article highlighted">
   <a data-dia="article-link" class="horizontal-article__cover" href={postPath(post, { locale })} aria-label={post.data.title}>
-    <img src={publicAssetPath(cover)} alt="" loading="eager" />
+    <img src={coverSrc} alt="" loading="eager" />
     <span class="thumbnail-screen" aria-hidden="true"></span>
   </a>
   <div class="horizontal-article__content">
@@ -31,7 +31,7 @@ const authorAvatar = resolveAuthorAvatar(post.data.author, config.site.avatar, c
     <h1><a data-dia="article-link" href={postPath(post, { locale })}>{post.data.title}</a></h1>
     <p>{excerptFor(post)}</p>
     <div class="article-footer">
-      <img src={publicAssetPath(authorAvatar)} alt="" />
+      <img src={authorAvatarSrc} alt="" />
       <strong>{authorName}</strong>
       <time datetime={post.data.date.toISOString()}>{post.data.date.toLocaleDateString(post.data.lang, { year: 'numeric', month: 'short', day: 'numeric' })}</time>
     </div>

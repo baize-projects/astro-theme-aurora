@@ -1,6 +1,6 @@
 import type { CollectionEntry } from 'astro:content'
 import { collectAuthors, type ResolvedAuthorProfile } from './authors.ts'
-import { config } from './config.ts'
+import { config, sitePostSeoImage } from './config.ts'
 import { isLocale, isPublicPost, resolveAuthorName, translationFor } from './content.ts'
 import { type AuroraLocale } from './i18n.ts'
 import {
@@ -15,14 +15,11 @@ import { ogCardPathForPost } from './og-card.ts'
 import { excerptFor, previousNext, selectHomePosts } from './posts.ts'
 import {
   assertNoRouteCollisions,
-  entryRelativeSlug,
   isHtmlAliasFileRoute,
   localePath,
-  logicalAssetPath,
   normalizeRoutePath,
-  normalizeSlugPath,
   postAliasesForLocale,
-  publicAssetPath,
+  resolvePageSlug,
   resolvePostPath,
   routeManifestEntryForLocale,
   sitePath,
@@ -35,7 +32,7 @@ export type Post = CollectionEntry<'posts'>
 export type Page = CollectionEntry<'pages'>
 
 export function pageSlug(page: Page): string {
-  return normalizeSlugPath(page.data.slug || entryRelativeSlug(page.id))
+  return resolvePageSlug(page.id, page.data.slug)
 }
 
 export function isAboutPage(page: Page): boolean {
@@ -168,7 +165,7 @@ export function resolveLocalizedRoute(
   const description = post ? post.data.description || excerptFor(post) : undefined
   const authorName = post ? resolveAuthorName(post.data.author, config.site.author) : undefined
   const postImage = post
-    ? (post.data.cover ? publicAssetPath(post.data.cover) : (config.seo.autoOgImage ? logicalAssetPath(ogCardPathForPost(post, locale)) : undefined))
+    ? sitePostSeoImage(post.data.cover, config.seo.autoOgImage ? ogCardPathForPost(post, locale) : undefined)
     : undefined
   const jsonLd = post && manifest ? {
     '@context': 'https://schema.org',
@@ -179,7 +176,7 @@ export function resolveLocalizedRoute(
     datePublished: post.data.date.toISOString(),
     ...(post.data.updated ? { dateModified: post.data.updated.toISOString() } : {}),
     author: { '@type': 'Person', name: authorName },
-    ...(postImage ? { image: publicAssetPath(postImage) } : {}),
+    ...(postImage ? { image: postImage } : {}),
   } : undefined
 
   const defaultCurrentPath = localePath(path, locale)

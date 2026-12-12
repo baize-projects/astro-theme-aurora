@@ -1,6 +1,7 @@
 ---
 import type { CollectionEntry } from 'astro:content'
-import { postPath, publicAssetPath } from '../lib/routing'
+import { sitePostCover } from '../lib/config'
+import { postPath } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -17,11 +18,11 @@ const messages = messagesFor(locale)
     <h2 id="related-posts-title" class="section-title">{messages.relatedArticles}</h2>
     <div class="related-posts__grid">
       {posts.map((item) => {
-        const cover = item.data.cover || '/assets/default-cover.jpg'
+        const coverSrc = sitePostCover(item.data.cover)
         return (
           <a class="related-post-card" href={postPath(item, { locale })}>
             <div class="related-post-card__cover">
-              <img src={publicAssetPath(cover)} alt="" loading="lazy" />
+              <img src={coverSrc} alt="" loading="lazy" />
             </div>
             <div class="related-post-card__body">
               {item.data.categories[0] && <span class="article-category">{item.data.categories[0]}</span>}

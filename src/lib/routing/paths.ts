@@ -1,3 +1,4 @@
+import { isAllowedCnResourceUrl, type CdnDeliveryMode } from '../cn-policy.ts'
 import { defaultLocale, localeSegments, type AuroraLocale } from '../i18n.ts'
 
 export const astroEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {}
@@ -117,6 +118,48 @@ export function publicAssetPath(path: string, base = currentBaseUrl()): string {
   if (!path) return logicalAssetPath('/favicon.svg', base)
   if (/^(?:[a-z][a-z\d+.-]*:|\/\/|data:|#)/i.test(path)) return path
   return assetPath(path, base)
+}
+
+export interface RuntimeAssetOptions {
+  fallback?: string
+  cdnMode?: CdnDeliveryMode
+  siteOrigin?: string
+  base?: string
+}
+
+/**
+ * Resolves an auto-loaded site or content asset URL (cover, avatar, logo, QR, moment photo).
+ * In `cn` mode, cross-origin URLs are replaced by the logical local `fallback` (or `''` when omitted).
+ * Empty inputs also resolve through `logicalAssetPath(fallback, base)` so bases like `/assets/` work.
+ */
+export function resolveRuntimeAsset(
+  value: string | undefined,
+  options: RuntimeAssetOptions = {},
+): string {
+  const {
+    fallback = '/favicon.svg',
+    cdnMode = 'en',
+    siteOrigin,
+    base = currentBaseUrl(),
+  } = options
+  const trimmed = value?.trim() || ''
+  if (!trimmed) {
+    return fallback ? logicalAssetPath(fallback, base) : ''
+  }
+  if (cdnMode === 'cn' && !isAllowedCnResourceUrl(trimmed, siteOrigin)) {
+    return fallback ? logicalAssetPath(fallback, base) : ''
+  }
+  return publicAssetPath(trimmed, base)
+}
+
+export function resolvePostCover(
+  cover: string | undefined,
+  options: Omit<RuntimeAssetOptions, 'fallback'> & { fallback?: string } = {},
+): string {
+  return resolveRuntimeAsset(cover, {
+    ...options,
+    fallback: options.fallback ?? '/assets/default-cover.jpg',
+  })
 }
 
 const STATIC_FILE_EXTENSION = /\.(?:xml|txt|json|svg|png|jpe?g|webp|gif|avif|ico|pdf|zip|gz|mp3|mp4|webm|woff2?|ttf|css|m?js|webmanifest)$/i

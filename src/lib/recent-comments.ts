@@ -17,7 +17,24 @@ export interface RecentComment {
   createdAt?: string
 }
 
+export interface RecentRouteIndex {
+  byCommentPath: Record<string, string>
+  byLogicalPath: Record<string, string>
+  byDeployedPath: Record<string, string>
+}
+
+export interface RecentRouteManifestInput {
+  id: string
+  canonicalPath: string
+  canonicalUrlPath: string
+  commentPath: string
+  aliases: readonly string[]
+}
+
+export type RecentRouteLookup = RecentRouteIndex | Readonly<Record<string, string>>
+
 type RecentSettings = Pick<AuroraConfig['comments'], 'twikoo' | 'waline'>
+type TargetFieldKind = 'identity' | 'deployed'
 
 const LOGICAL_ROUTE_NAMESPACES = new Set([
   '/post',
@@ -33,6 +50,57 @@ const LOGICAL_ROUTE_NAMESPACES = new Set([
   '/moments',
   '/search',
 ])
+
+function isStructuredRouteIndex(lookup: RecentRouteLookup | undefined): lookup is RecentRouteIndex {
+  return Boolean(
+    lookup
+    && typeof lookup === 'object'
+    && 'byCommentPath' in lookup
+    && 'byLogicalPath' in lookup
+    && 'byDeployedPath' in lookup,
+  )
+}
+
+function prefixLogicalWithBase(logicalPath: string, base: string): string {
+  const normalizedBase = base === '/' ? '' : `/${base.replace(/^\/+|\/+$/g, '')}`
+  if (!normalizedBase) return logicalPath
+  return `${normalizedBase}${logicalPath === '/' ? '/' : (logicalPath.startsWith('/') ? logicalPath : `/${logicalPath}`)}`
+}
+
+export function buildRecentRouteIndex(
+  manifests: readonly RecentRouteManifestInput[],
+  base = '/',
+): RecentRouteIndex {
+  const byCommentPath: Record<string, string> = {}
+  const byLogicalPath: Record<string, string> = {}
+  const byDeployedPath: Record<string, string> = {}
+
+  const sorted = [...manifests].sort(
+    (left, right) => left.canonicalPath.localeCompare(right.canonicalPath) || left.id.localeCompare(right.id),
+  )
+
+  for (const entry of sorted) {
+    const deployed = entry.canonicalUrlPath
+    if (!deployed) continue
+    if (entry.commentPath && !byCommentPath[entry.commentPath]) {
+      byCommentPath[entry.commentPath] = deployed
+    }
+    if (entry.canonicalPath && !byLogicalPath[entry.canonicalPath]) {
+      byLogicalPath[entry.canonicalPath] = deployed
+    }
+    if (!byDeployedPath[deployed]) {
+      byDeployedPath[deployed] = deployed
+    }
+    for (const alias of entry.aliases) {
+      if (!alias) continue
+      if (!byLogicalPath[alias]) byLogicalPath[alias] = deployed
+      const deployedAlias = prefixLogicalWithBase(alias, base)
+      if (!byDeployedPath[deployedAlias]) byDeployedPath[deployedAlias] = deployed
+    }
+  }
+
+  return { byCommentPath, byLogicalPath, byDeployedPath }
+}
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
@@ -63,31 +131,52 @@ function safeAvatar(value: unknown, siteOrigin: string, cdnMode: CdnMode): strin
   } catch { return undefined }
 }
 
-function lookupManifestRoute(pathname: string, routeMap?: Readonly<Record<string, string>>): string | undefined {
-  if (!routeMap) return undefined
-  const direct = routeMap[pathname]
+function lookupTable(table: Readonly<Record<string, string>>, pathname: string): string | undefined {
+  const direct = table[pathname]
   if (direct) return direct
   const alt = pathname.endsWith('/') && pathname !== '/' ? pathname.slice(0, -1) : `${pathname}/`
-  return routeMap[alt]
+  return table[alt]
+}
+
+function lookupManifestRoute(
+  pathname: string,
+  fieldKind: TargetFieldKind,
+  isAbsoluteUrl: boolean,
+  routeLookup?: RecentRouteLookup,
+): string | undefined {
+  if (!routeLookup) return undefined
+  if (!isStructuredRouteIndex(routeLookup)) {
+    return lookupTable(routeLookup, pathname)
+  }
+  if (fieldKind === 'deployed' || isAbsoluteUrl) {
+    return lookupTable(routeLookup.byDeployedPath, pathname)
+      || lookupTable(routeLookup.byCommentPath, pathname)
+      || lookupTable(routeLookup.byLogicalPath, pathname)
+  }
+  return lookupTable(routeLookup.byCommentPath, pathname)
+    || lookupTable(routeLookup.byLogicalPath, pathname)
+    || lookupTable(routeLookup.byDeployedPath, pathname)
 }
 
 function safeTarget(
   value: unknown,
+  fieldKind: TargetFieldKind,
   base: string,
   siteOrigin: string,
-  routeMap?: Readonly<Record<string, string>>,
+  routeLookup?: RecentRouteLookup,
 ): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined
   const candidate = value.trim()
   if (candidate.startsWith('//') || candidate.includes('\\') || /[\u0000-\u001f]/.test(candidate)) return undefined
-  if (!candidate.startsWith('/') && !/^https?:\/\//i.test(candidate)) return undefined
+  const isAbsoluteUrl = /^https?:\/\//i.test(candidate)
+  if (!candidate.startsWith('/') && !isAbsoluteUrl) return undefined
   let url: URL
   try { url = new URL(candidate, siteOrigin) } catch { return undefined }
   let origin: URL
   try { origin = new URL(siteOrigin) } catch { return undefined }
   if (url.origin !== origin.origin || url.username || url.password) return undefined
   const pathname = url.pathname
-  const mapped = lookupManifestRoute(pathname, routeMap)
+  const mapped = lookupManifestRoute(pathname, fieldKind, isAbsoluteUrl, routeLookup)
   if (mapped) return `${mapped}${url.search}${url.hash}`
 
   const normalizedBase = base === '/' ? '' : `/${base.replace(/^\/+|\/+$/g, '')}`
@@ -134,16 +223,16 @@ export function normalizeRecentComments(
   base: string,
   siteOrigin: string,
   cdnMode: CdnMode = 'en',
-  routeMap?: Readonly<Record<string, string>>,
+  routeLookup?: RecentRouteLookup,
 ): RecentComment[] {
   return rowsFrom(value).flatMap((raw, index) => {
     const row = asRecord(raw)
     if (!row) return []
     const author = asText(row.nick, row.author, row.name) || 'Anonymous'
     const content = asText(row.commentText, row.comment, row.content, row.text)
-    const href = safeTarget(row.url, base, siteOrigin, routeMap)
-      || safeTarget(row.path, base, siteOrigin, routeMap)
-      || safeTarget(row.href, base, siteOrigin, routeMap)
+    const href = safeTarget(row.path, 'identity', base, siteOrigin, routeLookup)
+      || safeTarget(row.url, 'identity', base, siteOrigin, routeLookup)
+      || safeTarget(row.href, 'deployed', base, siteOrigin, routeLookup)
     if (!href || !content) return []
     const avatar = safeAvatar(row.avatar || row.avatarUrl, siteOrigin, cdnMode)
     const id = asText(row.id, row._id) || `${href}:${index}`
@@ -158,7 +247,7 @@ export async function fetchRecentComments(
   base: string,
   siteOrigin: string,
   cdnMode: CdnMode = 'en',
-  routeMap?: Readonly<Record<string, string>>,
+  routeLookup?: RecentRouteLookup,
 ): Promise<RecentComment[]> {
   if (!isCommentProviderPermitted(provider, cdnMode)) {
     if (cdnMode === 'cn') throw new Error(`${provider} recent comments are disabled in site_meta.cdn: cn mode`)
@@ -194,5 +283,5 @@ export async function fetchRecentComments(
   } else {
     return []
   }
-  return normalizeRecentComments(result, base, runtimeOrigin, cdnMode, routeMap).slice(0, count)
+  return normalizeRecentComments(result, base, runtimeOrigin, cdnMode, routeLookup).slice(0, count)
 }

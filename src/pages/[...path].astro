@@ -2,12 +2,12 @@
 import { getCollection, render, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import ArticleDetailView from '../components/ArticleDetailView.astro'
-import { config } from '../lib/config'
+import { config, sitePostSeoImage } from '../lib/config'
 import { hasMathBlocks, isLocale, isPublicPost, resolveAuthorName } from '../lib/content'
 import { buildPostLocaleLinks } from '../lib/locale-links'
 import { ogCardPathForPost } from '../lib/og-card'
 import { excerptFor, previousNext, selectHomePosts } from '../lib/posts'
-import { assertNoRouteCollisions, isHtmlAliasFileRoute, logicalAssetPath, postAliases, publicAssetPath, resolvePostPath, routeManifestEntry, sitePath } from '../lib/routing'
+import { assertNoRouteCollisions, isHtmlAliasFileRoute, postAliases, resolvePostPath, routeManifestEntry, sitePath } from '../lib/routing'
 
 export async function getStaticPaths() {
   const entries = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, 'en'))
@@ -31,9 +31,10 @@ const { previous, next } = previousNext(selectHomePosts(publicEntries, config.th
 const manifest = routeManifestEntry(post)
 const { localeLinks, alternateLocaleLinks } = buildPostLocaleLinks(publicAllPosts, post, 'en')
 const description = post.data.description || excerptFor(post)
-const image = post.data.cover
-  ? publicAssetPath(post.data.cover)
-  : (config.seo.autoOgImage ? logicalAssetPath(ogCardPathForPost(post, 'en')) : undefined)
+const image = sitePostSeoImage(
+  post.data.cover,
+  config.seo.autoOgImage ? ogCardPathForPost(post, 'en') : undefined,
+)
 const authorName = resolveAuthorName(post.data.author, config.site.author)
 const { remarkPluginFrontmatter } = await render(post)
 const postHasMath = typeof remarkPluginFrontmatter?.hasMath === 'boolean'
@@ -48,7 +49,7 @@ const jsonLd = {
   datePublished: post.data.date.toISOString(),
   ...(post.data.updated ? { dateModified: post.data.updated.toISOString() } : {}),
   author: { '@type': 'Person', name: authorName },
-  ...(image ? { image: publicAssetPath(image) } : {}),
+  ...(image ? { image } : {}),
 }
 ---
 

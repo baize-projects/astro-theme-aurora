@@ -6,8 +6,8 @@ import Footer from '../components/Footer.astro'
 import DiaIsland from '../islands/DiaIsland.vue'
 import CopyProtectionIsland from '../islands/CopyProtectionIsland.vue'
 import AnalyticsIsland from '../islands/AnalyticsIsland.vue'
-import { activeLocales, config } from '../lib/config'
-import { assetPath, localizedSitePath, logicalAssetPath, normalizeRoutePath, publicAssetPath, sitePath, withoutBase } from '../lib/routing'
+import { activeLocales, config, optionalSiteAsset } from '../lib/config'
+import { assetPath, localizedSitePath, logicalAssetPath, normalizeRoutePath, sitePath, withoutBase } from '../lib/routing'
 import { defaultLocale, messagesFor, normalizeLocale, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -34,9 +34,10 @@ const rawAlternates = Object.fromEntries(
 const alternates: Partial<Record<AuroraLocale, string>> = enabledLocales.length > 1 && Object.keys(rawAlternates).length > 1
   ? rawAlternates
   : {}
-const imageUrl = image ? new URL(publicAssetPath(image), Astro.site) : undefined
-const hasPhotoBanner = Boolean(image && !/(?:^|\/)og\/.*\.svg$/i.test(image))
-const bannerCoverStyle = hasPhotoBanner && image ? `background-image:url("${publicAssetPath(image).replace(/"/g, '%22')}")` : undefined
+const resolvedImage = image ? optionalSiteAsset(image) : ''
+const imageUrl = resolvedImage ? new URL(resolvedImage, Astro.site) : undefined
+const hasPhotoBanner = Boolean(resolvedImage && !/(?:^|\/)og\/.*\.svg$/i.test(resolvedImage))
+const bannerCoverStyle = hasPhotoBanner ? `background-image:url("${resolvedImage.replace(/"/g, '%22')}")` : undefined
 const structuredData = {
   ...(jsonLd || {
     '@context': 'https://schema.org', '@type': type === 'article' ? 'Article' : 'WebSite', name: title,
@@ -51,7 +52,7 @@ const diaLocale = config.dia.locale === 'auto'
   : config.dia.locale
 const gradientStyle = `--gradient-color-1:${config.theme.gradient[0]};--gradient-color-2:${config.theme.gradient[1]};--gradient-color-3:${config.theme.gradient[2]}`
 const pageKeywords = keywords?.length ? keywords : config.seo.keywords
-const faviconHref = config.site.logo ? publicAssetPath(config.site.logo) : logicalAssetPath('/favicon.svg')
+const faviconHref = optionalSiteAsset(config.site.logo) || logicalAssetPath('/favicon.svg')
 const ogLocaleMap: Record<AuroraLocale, string> = { en: 'en_US', 'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW' }
 const copyAuthorLabel = locale === 'zh-TW' ? config.copyProtection.author.tw : locale === 'zh-CN' ? config.copyProtection.author.cn : config.copyProtection.author.en
 const copyLinkLabel = locale === 'zh-TW' ? config.copyProtection.link.tw : locale === 'zh-CN' ? config.copyProtection.link.cn : config.copyProtection.link.en
@@ -118,7 +119,7 @@ const hasAnalytics = config.busuanzi.enabled
     {type === 'article' && tags?.map((tag) => <meta property="article:tag" content={tag} />)}
     <link rel="icon" href={faviconHref} />
     {hasMath && <link rel="stylesheet" href={logicalAssetPath('/_astro/katex/katex.min.css')} />}
-    {config.injects.headCss.map((cssPath) => <link rel="stylesheet" href={assetPath(cssPath)} />)}
+    {config.injects.headCss.map((cssPath) => <link rel="stylesheet" href={optionalSiteAsset(cssPath) || assetPath(cssPath)} />)}
     <script type="application/ld+json" set:html={safeJsonLd} />
     <slot name="head" />
   </head>
@@ -140,9 +141,9 @@ const hasAnalytics = config.busuanzi.enabled
         locale={diaLocale}
         localeMode={config.dia.locale}
         mascot={config.dia.mascot}
-        avatar={config.dia.avatar ? publicAssetPath(config.dia.avatar) : ''}
+        avatar={optionalSiteAsset(config.dia.avatar)}
         defaultPreview={logicalAssetPath('/assets/deepseek-chan.png')}
-        live2dUrl={config.dia.live2d_url ? (config.dia.live2d_url.startsWith('/') ? publicAssetPath(config.dia.live2d_url) : config.dia.live2d_url) : ''}
+        live2dUrl={optionalSiteAsset(config.dia.live2d_url)}
         tip={config.dia.tips[0]}
         tips={config.dia.tips}
         cdnMode={config.siteMeta.cdn}

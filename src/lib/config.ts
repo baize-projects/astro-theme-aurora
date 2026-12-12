@@ -1,5 +1,11 @@
 import { messagesFor, type AuroraLocale } from './i18n.ts'
-import { localizedSitePath, resolveInternalHref } from './routing.ts'
+import {
+  localizedSitePath,
+  logicalAssetPath,
+  resolveInternalHref,
+  resolvePostCover,
+  resolveRuntimeAsset,
+} from './routing.ts'
 import { loadAuroraConfig, type AuroraConfig } from './config-loader.ts'
 import { demoProfile } from './showcase.ts'
 
@@ -113,6 +119,48 @@ export function nonDefaultLocales(): Exclude<AuroraLocale, 'en'>[] {
 
 export function profileShapeClass(): string {
   return config.theme.profileShape === 'diamond' ? 'diamond-avatar' : `profile-shape-${config.theme.profileShape}`
+}
+
+export function siteAsset(value: string | undefined, fallback = '/favicon.svg'): string {
+  return resolveRuntimeAsset(value, {
+    fallback,
+    cdnMode: config.siteMeta.cdn,
+    siteOrigin: config.site.url,
+  })
+}
+
+export function optionalSiteAsset(value: string | undefined): string {
+  return resolveRuntimeAsset(value, {
+    fallback: '',
+    cdnMode: config.siteMeta.cdn,
+    siteOrigin: config.site.url,
+  })
+}
+
+export function sitePostCover(cover: string | undefined): string {
+  return resolvePostCover(cover, {
+    cdnMode: config.siteMeta.cdn,
+    siteOrigin: config.site.url,
+  })
+}
+
+export function siteAuthorAvatar(authorAvatar?: string): string {
+  return optionalSiteAsset(authorAvatar)
+    || optionalSiteAsset(config.site.avatar)
+    || optionalSiteAsset(config.site.logo)
+    || logicalAssetPath('/favicon.svg')
+}
+
+export function sitePostSeoImage(
+  cover: string | undefined,
+  autoOgLogicalPath?: string,
+  defaultLogicalCover?: string,
+): string | undefined {
+  const permittedCover = optionalSiteAsset(cover)
+  if (permittedCover) return permittedCover
+  if (autoOgLogicalPath) return logicalAssetPath(autoOgLogicalPath)
+  if (defaultLogicalCover) return logicalAssetPath(defaultLogicalCover)
+  return undefined
 }
 
 // Compile-time check (P2-04): DeepReadonly preserves 3-tuple arity on theme.gradient.

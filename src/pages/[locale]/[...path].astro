@@ -11,12 +11,12 @@ import ArticleDetailView from '../../components/ArticleDetailView.astro'
 import PageDetailView from '../../components/PageDetailView.astro'
 import Sidebar from '../../components/Sidebar.astro'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
-import { config, nonDefaultLocales } from '../../lib/config'
+import { config, nonDefaultLocales, sitePostSeoImage } from '../../lib/config'
 import { hasMathBlocks, resolveAuthorName } from '../../lib/content'
 import { localeSegments, messagesFor, type AuroraLocale } from '../../lib/i18n'
 import { collectLocalizedStaticPaths, resolveLocalizedRoute } from '../../lib/localized-route'
 import { ogCardPathForPost } from '../../lib/og-card'
-import { categoryPath, localizedSitePath, logicalAssetPath, publicAssetPath, tagPath } from '../../lib/routing'
+import { categoryPath, localizedSitePath, tagPath } from '../../lib/routing'
 import { isDemoBuild } from '../../lib/showcase'
 
 export async function getStaticPaths() {
@@ -119,7 +119,7 @@ const activeEntryHasMath = activeContentEntry
     title={`${route.post.data.title} · ${config.site.title}`}
     description={route.description}
     canonicalPath={route.manifest.canonicalPath}
-    image={route.post.data.cover ? publicAssetPath(route.post.data.cover) : (config.seo.autoOgImage ? logicalAssetPath(ogCardPathForPost(route.post, locale)) : undefined)}
+    image={sitePostSeoImage(route.post.data.cover, config.seo.autoOgImage ? ogCardPathForPost(route.post, locale) : undefined)}
     type="article"
     author={authorName}
     published={route.post.data.date}

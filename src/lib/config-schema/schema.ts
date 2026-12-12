@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { resolvePermittedCommentEndpoint } from '../cn-policy.ts'
+import { isAllowedCnResourceUrl, resolvePermittedCommentEndpoint } from '../cn-policy.ts'
 import type { locale } from './primitives.ts'
 import { commentsSchema, inputSchema, themeSchema } from './sections.ts'
 
@@ -7,6 +7,35 @@ export const AuroraConfigSchema = inputSchema.superRefine((value, context) => {
   if (value.site_meta.cdn !== 'cn') return
   const siteOrigin = value.site.url
   const provider = value.comments.provider
+
+  const checkCnAsset = (asset: string, path: (string | number)[]) => {
+    if (asset && !isAllowedCnResourceUrl(asset, siteOrigin)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path,
+        message: 'must be same-origin with site.url (or a local /... asset path) when site_meta.cdn is cn',
+      })
+    }
+  }
+
+  checkCnAsset(value.site.avatar, ['site', 'avatar'])
+  checkCnAsset(value.site.logo, ['site', 'logo'])
+  checkCnAsset(value.dia.avatar, ['dia', 'avatar'])
+  checkCnAsset(value.dia.live2d_url, ['dia', 'live2d_url'])
+  for (const [authorKey, authorEntry] of Object.entries(value.authors)) {
+    checkCnAsset(authorEntry.avatar, ['authors', authorKey, 'avatar'])
+  }
+  value.sponsor.methods.forEach((method, idx) => {
+    checkCnAsset(method.qr, ['sponsor', 'methods', idx, 'qr'])
+  })
+  value.links.forEach((link, idx) => {
+    checkCnAsset(link.avatar, ['links', idx, 'avatar'])
+  })
+  value.moments.forEach((moment, mIdx) => {
+    moment.images.forEach((img, iIdx) => {
+      checkCnAsset(img, ['moments', mIdx, 'images', iIdx])
+    })
+  })
 
   if (provider === 'giscus' || provider === 'valine') {
     context.addIssue({

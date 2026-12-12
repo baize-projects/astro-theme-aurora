@@ -2,12 +2,12 @@
 import { getCollection, render, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import ArticleDetailView from '../../components/ArticleDetailView.astro'
-import { config } from '../../lib/config'
+import { config, sitePostSeoImage } from '../../lib/config'
 import { hasMathBlocks, isLocale, isPublicPost, resolveAuthorName } from '../../lib/content'
 import { buildPostLocaleLinks } from '../../lib/locale-links'
 import { ogCardPathForPost } from '../../lib/og-card'
 import { excerptFor, previousNext, selectHomePosts } from '../../lib/posts'
-import { assertNoRouteCollisions, logicalAssetPath, publicAssetPath, resolvePostPath, routeManifestEntry, sitePath } from '../../lib/routing'
+import { assertNoRouteCollisions, resolvePostPath, routeManifestEntry, sitePath } from '../../lib/routing'
 
 export async function getStaticPaths() {
   const entries = (await getCollection('posts', isPublicPost)).filter((post) => isLocale(post, 'en'))
@@ -26,9 +26,11 @@ const { previous, next } = previousNext(ordered, post)
 const manifest = routeManifestEntry(post)
 const { localeLinks, alternateLocaleLinks } = buildPostLocaleLinks(posts, post, 'en')
 const description = post.data.description || excerptFor(post)
-const image = post.data.cover
-  ? publicAssetPath(post.data.cover)
-  : (config.seo.autoOgImage ? logicalAssetPath(ogCardPathForPost(post, 'en')) : logicalAssetPath('/assets/default-cover.jpg'))
+const image = sitePostSeoImage(
+  post.data.cover,
+  config.seo.autoOgImage ? ogCardPathForPost(post, 'en') : undefined,
+  '/assets/default-cover.jpg',
+)!
 const authorName = resolveAuthorName(post.data.author, config.site.author)
 const { remarkPluginFrontmatter } = await render(post)
 const postHasMath = typeof remarkPluginFrontmatter?.hasMath === 'boolean'
@@ -43,7 +45,7 @@ const jsonLd = {
   datePublished: post.data.date.toISOString(),
   ...(post.data.updated ? { dateModified: post.data.updated.toISOString() } : {}),
   author: { '@type': 'Person', name: authorName },
-  image: publicAssetPath(image),
+  image,
 }
 ---
 

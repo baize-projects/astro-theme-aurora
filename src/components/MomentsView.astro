@@ -1,8 +1,7 @@
 ---
 import Breadcrumbs from './Breadcrumbs.astro'
 import LightboxIsland from '../islands/LightboxIsland.vue'
-import { config, profileShapeClass } from '../lib/config'
-import { publicAssetPath } from '../lib/routing'
+import { config, optionalSiteAsset, profileShapeClass, siteAsset } from '../lib/config'
 import { demoMoments, demoProfile, isDemoBuild } from '../lib/showcase'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
@@ -14,12 +13,17 @@ const { locale = 'en' } = Astro.props
 const messages = messagesFor(locale)
 const demo = isDemoBuild()
 const authorName = demo ? demoProfile[locale].name : config.site.author
-const avatar = publicAssetPath((demo ? demoProfile[locale].avatar : config.site.avatar) || config.site.logo || '/favicon.svg')
+const avatar = siteAsset(optionalSiteAsset(demo ? demoProfile[locale].avatar : config.site.avatar) || config.site.logo)
 
 const items = (demo
   ? demoMoments[locale]
   : config.moments.filter((entry) => !entry.lang || entry.lang === locale)
-).slice().sort((left, right) => right.date.localeCompare(left.date))
+)
+  .map((entry) => ({
+    ...entry,
+    images: entry.images.map((src) => optionalSiteAsset(src)).filter(Boolean),
+  }))
+  .sort((left, right) => right.date.localeCompare(left.date))
 
 const hasImages = items.some((item) => item.images.length > 0)
 ---
@@ -47,7 +51,7 @@ const hasImages = items.some((item) => item.images.length > 0)
           <p class="moment-card__content">{item.content}</p>
           {item.images.length > 0 && (
             <div class="moment-card__images">
-              {item.images.map((src) => <img src={publicAssetPath(src)} alt="" loading="lazy" />)}
+              {item.images.map((src) => <img src={src} alt="" loading="lazy" />)}
             </div>
           )}
           {item.tags.length > 0 && (

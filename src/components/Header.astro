@@ -1,6 +1,6 @@
 ---
-import { activeLocales, config, menuFor } from '../lib/config'
-import { localizedSitePath, publicAssetPath, withoutBase } from '../lib/routing'
+import { activeLocales, config, menuFor, optionalSiteAsset } from '../lib/config'
+import { localizedSitePath, withoutBase } from '../lib/routing'
 import ThemeIsland from '../islands/ThemeIsland.vue'
 import MobileMenuIsland from '../islands/MobileMenuIsland.vue'
 import SearchIsland from '../islands/SearchIsland.vue'
@@ -24,7 +24,7 @@ const menu = menuFor(locale)
 const locales = activeLocales()
 const showLanguageSwitcher = config.site.multiLanguage && locales.length > 1
 const messages = messagesFor(locale)
-const logoSrc = config.site.logo ? publicAssetPath(config.site.logo) : ''
+const logoSrc = optionalSiteAsset(config.site.logo)
 const brandSubtitle = config.site.subtitle || 'AURORA 3.0'
 ---
 <header class="site-header">

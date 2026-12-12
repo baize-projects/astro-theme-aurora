@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import type { CdnMode, CommentProvider } from '../lib/comment-adapters'
 import type { AuroraLocale } from '../lib/i18n'
-import { fetchRecentComments, type RecentComment } from '../lib/recent-comments'
+import { fetchRecentComments, type RecentComment, type RecentRouteLookup } from '../lib/recent-comments'
 
 interface Settings { twikoo: { envId: string; region: string }; waline: { serverUrl: string; language: string } }
 const props = defineProps<{
@@ -13,7 +13,7 @@ const props = defineProps<{
   siteOrigin: string
   locale: AuroraLocale
   cdnMode?: CdnMode
-  routeMap?: Record<string, string>
+  routeMap?: RecentRouteLookup
   emptyText: string
   loadingText: string
   errorText: string

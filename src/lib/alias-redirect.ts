@@ -12,7 +12,6 @@ export function collectHtmlExtensionAliases(
 ): Array<{ params: { alias: string }; props: { post: PostCollectionEntry; locale: AuroraLocale } }> {
   const locales = activeLocales()
   const routes = new Map<string, { post: PostCollectionEntry; locale: AuroraLocale }>()
-  const indexSuffix = `/index${extension}`
   const extPattern = extension === '.html' ? /\.html$/ : /\.htm$/
 
   for (const locale of locales) {
@@ -20,7 +19,9 @@ export function collectHtmlExtensionAliases(
     assertNoRouteCollisions(entries, locale)
     for (const post of entries) {
       for (const alias of postAliasesForLocale(post, locale)) {
-        if (!alias.endsWith(extension) || alias.endsWith(indexSuffix) || alias === indexSuffix) continue
+        if (!alias.endsWith(extension)) continue
+        // Directory routes emit `.../index.html` automatically, whereas `.../index.htm` requires an explicit `.htm` file.
+        if (extension === '.html' && (alias.endsWith('/index.html') || alias === '/index.html')) continue
         const param = alias.replace(/^\//, '').replace(extPattern, '')
         if (!param) continue
         routes.set(param, { post, locale })

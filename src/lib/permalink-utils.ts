@@ -45,13 +45,10 @@ export function normalizeSlugSegment(segment: string): string {
   const normalized = segment
     .normalize('NFKC')
     .trim()
-    .replace(/\+\+/g, '-plus-plus')
-    .replace(/\+/g, '-plus')
     .replace(/#/g, '-sharp')
     .replace(/\?/g, '-q')
-    .replace(/&/g, '-and')
     .replace(/%/g, '-pct')
-    .replace(/[\s\\:*"<>|]+/g, '-')
+    .replace(/[\u0000-\u0020\u007f\\:*"<>|]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '')
   return normalized || 'post'
@@ -59,8 +56,9 @@ export function normalizeSlugSegment(segment: string): string {
 
 /**
  * Normalizes a single- or multi-segment article/page slug so URL structural
- * characters (`#`, `?`, `%`, `&`) and Windows-illegal filename characters never
- * corrupt route paths or diverge from OG card filenames.
+ * characters (`#`, `?`, `%`) and filesystem-illegal filename characters never
+ * corrupt route paths or diverge from OG card filenames, while preserving
+ * valid URL path characters such as `+` (`C++`).
  */
 export function normalizeSlugPath(rawSlug: string): string {
   const segments = rawSlug
@@ -70,6 +68,10 @@ export function normalizeSlugPath(rawSlug: string): string {
     .filter((part) => Boolean(part) && part !== '.' && part !== '..')
     .map(normalizeSlugSegment)
   return segments.length > 0 ? segments.join('/') : 'post'
+}
+
+export function resolvePageSlug(id: string, explicitSlug?: string): string {
+  return normalizeSlugPath(explicitSlug || entryRelativeSlug(id))
 }
 
 export function isHtmlAliasFileRoute(path: string): boolean {

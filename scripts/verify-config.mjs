@@ -69,6 +69,39 @@ try {
   const cnRelativeTwikoo = load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ncomments:\n  provider: twikoo\n  twikoo:\n    env_id: /api/twikoo\n')
   assert.equal(cnRelativeTwikoo.comments.provider, 'twikoo')
   assert.equal(cnRelativeTwikoo.comments.twikoo.envId, '/api/twikoo')
+
+  // Round 2 P0-01: CN mode rejects cross-origin static assets across site, authors, dia, sponsor, links, and moments
+  throwsWith(
+    () => load('site:\n  url: https://example.com\n  avatar: https://example.org/avatar.png\nsite_meta:\n  cdn: cn\n'),
+    /site\.avatar: must be same-origin/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\n  logo: https://example.org/logo.svg\nsite_meta:\n  cdn: cn\n'),
+    /site\.logo: must be same-origin/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\nauthors:\n  alice:\n    name: Alice\n    avatar: https://example.org/alice.png\n'),
+    /authors\.alice\.avatar: must be same-origin/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\ndia:\n  avatar: https://example.org/dia.png\n'),
+    /dia\.avatar: must be same-origin/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\nsponsor:\n  enabled: true\n  methods:\n    - name: Pay\n      qr: https://example.org/qr.png\n'),
+    /sponsor\.methods\.0\.qr: must be same-origin/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\nlinks:\n  - name: Friend\n    url: https://friend.org\n    avatar: https://friend.org/avatar.png\n'),
+    /links\.0\.avatar: must be same-origin/,
+  )
+  throwsWith(
+    () => load('site:\n  url: https://example.com\nsite_meta:\n  cdn: cn\nmoments:\n  - date: "2026-01-01"\n    content: hi\n    images: [https://example.org/m.png]\n'),
+    /moments\.0\.images\.0: must be same-origin/,
+  )
+  const cnSameOriginAssets = load('site:\n  url: https://example.com\n  avatar: https://example.com/avatar.png\n  logo: /logo.svg\nsite_meta:\n  cdn: cn\nlinks:\n  - name: Friend\n    url: https://friend.org\n    avatar: /friends/f1.png\n')
+  assert.equal(cnSameOriginAssets.site.avatar, 'https://example.com/avatar.png')
+  assert.equal(cnSameOriginAssets.links[0].avatar, '/friends/f1.png')
   for (const bad of ['auto', 'zh-CN', 'true', 'false', '42', 'null', '[]', '{}', '""']) throwsWith(() => load(`site_meta:\n  cdn: ${bad}\n`), /site_meta\.cdn/)
   throwsWith(() => load('site_meta:\n  cdn: cn\n  unknown: value\n'), /site_meta: unknown key: unknown/)
   const migrated = load('site_meta:\n  cdn: cn\n  description: Legacy description\n  keywords: one, two\n')

@@ -10,6 +10,7 @@ import {
   customPagePath,
   localizedSitePath,
   postPath,
+  resolvePageSlug,
   routeManifestEntryForLocale,
   sitePath,
 } from './routing.ts'
@@ -68,9 +69,7 @@ export function buildPostLocaleLinks(allPublicPosts: Post[], post: Post, current
 }
 
 function pageSlugOf(page: Page): string {
-  const normalized = page.id.replace(/\\/g, '/').replace(/\.md$/i, '')
-  const base = normalized.split('/').filter(Boolean).pop() || normalized
-  return page.data.slug || base
+  return resolvePageSlug(page.id, page.data.slug)
 }
 
 function findCounterpartPage(allPublicPages: Page[], page: Page, targetLocale: AuroraLocale): Page | undefined {

@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { commentAdapters, providerDelivery, twikooUsesCloudBase } from '../src/lib/comment-adapters.ts'
 import { commentIdentity, commentIdentityAliases } from '../src/lib/comments.ts'
 import { legacyGitalkIdentity, legacyGitalkIdentityAliases } from '../src/lib/migration/gitalk.ts'
-import { normalizeRecentComments } from '../src/lib/recent-comments.ts'
+import { buildRecentRouteIndex, normalizeRecentComments } from '../src/lib/recent-comments.ts'
+import { normalizeLegacyData } from '../src/lib/content.ts'
+import { routeManifestEntry } from '../src/lib/routing.ts'
 
 assert.deepEqual(Object.keys(commentAdapters).sort(), ['giscus', 'none', 'twikoo', 'valine', 'waline'])
 assert.equal('gitalk' in commentAdapters, false, 'Gitalk must not be represented as a bundled adapter')
@@ -95,6 +97,44 @@ assert.equal(
   )[0].href,
   '/post/post/new-location/',
 )
+
+// Round 2 P1-02: Semantic RecentRouteIndex separates commentPath, logicalPath, and deployedPath with order invariance
+{
+  const prevBase = process.env.ASTRO_BASE
+  try {
+    process.env.ASTRO_BASE = '/post/'
+    const postA = { id: 'a', data: normalizeLegacyData({ title: 'Post A', date: '2026-01-01' }) }
+    const postB = { id: 'post/a', data: normalizeLegacyData({ title: 'Post B', date: '2026-01-02' }) }
+    const manifestA = routeManifestEntry(postA)
+    const manifestB = routeManifestEntry(postB)
+
+    const forwardIndex = buildRecentRouteIndex([manifestA, manifestB], '/post/')
+    const reverseIndex = buildRecentRouteIndex([manifestB, manifestA], '/post/')
+    assert.deepEqual(forwardIndex, reverseIndex, 'buildRecentRouteIndex must be independent of post iteration order')
+
+    for (const idx of [forwardIndex, reverseIndex]) {
+      const resolved = normalizeRecentComments(
+        [
+          { id: 'c-a', path: '/post/a/', comment: 'Comment on A' },
+          { id: 'c-b', path: '/post/post/a/', comment: 'Comment on B' },
+          { id: 'h-a', href: 'https://blog.example/post/post/a/', comment: 'Href on A' },
+          { id: 'h-b', href: 'https://blog.example/post/post/post/a/', comment: 'Href on B' },
+        ],
+        '/post/',
+        'https://blog.example',
+        'en',
+        idx,
+      )
+      assert.equal(resolved[0].href, '/post/post/a/', 'identity path /post/a/ must target Post A')
+      assert.equal(resolved[1].href, '/post/post/post/a/', 'identity path /post/post/a/ must target Post B, not Post A')
+      assert.equal(resolved[2].href, '/post/post/a/', 'deployed href /post/post/a/ must target Post A')
+      assert.equal(resolved[3].href, '/post/post/post/a/', 'deployed href /post/post/post/a/ must target Post B')
+    }
+  } finally {
+    if (prevBase === undefined) delete process.env.ASTRO_BASE
+    else process.env.ASTRO_BASE = prevBase
+  }
+}
 
 const island = readFileSync('src/islands/CommentIsland.vue', 'utf8')
 const adapters = readFileSync('src/lib/comment-adapters.ts', 'utf8')

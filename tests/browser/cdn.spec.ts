@@ -105,6 +105,31 @@ test('CN Markdown strips ordinary third-party auto-loaded media and disables ext
   await expect(page.locator('.aurora-embed__play, .rich-embed-island, .aurora-embed iframe')).toHaveCount(0)
   await expect(page.locator('.aurora-embed__fallback a').first()).toBeVisible()
   expect(externalRequests(requests, page.url())).toEqual([])
+
+  for (const routePath of ['/', '/post/architecture-smoke/', '/links/', '/moments/', '/about/']) {
+    requests.length = 0
+    await page.goto(`${base}${routePath}`)
+    const pageOrigin = new URL(page.url()).origin
+    const autoAssetUrls = await page.evaluate(() => {
+      const urls: string[] = []
+      for (const img of document.querySelectorAll('img')) {
+        const src = img.getAttribute('src')
+        if (src) urls.push(src)
+      }
+      for (const meta of document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"], link[rel="icon"]')) {
+        const val = meta.getAttribute('content') || meta.getAttribute('href')
+        if (val) urls.push(val)
+      }
+      return urls
+    })
+    for (const rawUrl of autoAssetUrls) {
+      if (/^https?:/i.test(rawUrl)) {
+        const parsedOrigin = new URL(rawUrl).origin
+        expect([pageOrigin, 'https://example.com']).toContain(parsedOrigin)
+      }
+    }
+    expect(externalRequests(requests, page.url()), routePath).toEqual([])
+  }
 })
 
 for (const plugin of ['none', 'showLanguage', 'copyButton']) test(`CN Twikoo delayed Prism ${plugin} resources use the configured base`, async ({ page }) => {

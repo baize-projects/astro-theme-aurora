@@ -10,10 +10,10 @@ import MermaidIsland from '../islands/MermaidIsland.vue'
 import RichEmbedIsland from '../islands/RichEmbedIsland.vue'
 import { demoLinks, isDemoBuild } from '../lib/showcase'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
-import { config } from '../lib/config'
+import { config, optionalSiteAsset, siteAsset } from '../lib/config'
 import { countWords, hasCodeBlocks, readingMinutes } from '../lib/content'
 import { legacyUid } from '../lib/legacy-identity'
-import { normalizeRoutePath, publicAssetPath, sitePath } from '../lib/routing'
+import { normalizeRoutePath, sitePath } from '../lib/routing'
 import { safeExternalUrl } from '../lib/urls'
 
 interface Props {
@@ -23,11 +23,13 @@ interface Props {
 }
 const { locale = 'en', linksPage, canonicalPath = '/links/' } = Astro.props
 const messages = messagesFor(locale)
-const fallbackAvatar = publicAssetPath(config.site.logo || '/favicon.svg')
-const links = isDemoBuild() ? demoLinks[locale] : config.links.flatMap((link) => {
-  const url = safeExternalUrl(link.url)
-  return url ? [{ ...link, url, avatar: link.avatar ? publicAssetPath(link.avatar) : fallbackAvatar }] : []
-})
+const fallbackAvatar = siteAsset(config.site.logo)
+const links = isDemoBuild()
+  ? demoLinks[locale].map((link) => ({ ...link, avatar: optionalSiteAsset(link.avatar) || fallbackAvatar }))
+  : config.links.flatMap((link) => {
+      const url = safeExternalUrl(link.url)
+      return url ? [{ ...link, url, avatar: optionalSiteAsset(link.avatar) || fallbackAvatar }] : []
+    })
 const groups = [...new Set(links.map((link) => link.category))]
 const renderedPage = linksPage ? await render(linksPage) : undefined
 const PageContent = renderedPage?.Content

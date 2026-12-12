@@ -5,7 +5,7 @@ import { legacyUid } from '../src/lib/legacy-identity.ts'
 import { categorySlug, countWords, hasMathBlocks, hasMermaidBlocks, normalizeLegacyData, sanitizeMarkdownForShare, slugify } from '../src/lib/content.ts'
 import { commentIdentity, commentIdentityAliases, normalizeCommentPath } from '../src/lib/comments.ts'
 import { legacyGitalkIdentity, legacyGitalkIdentityAliases } from '../src/lib/migration/gitalk.ts'
-import { assetPath, assertNoRouteCollisions, authorPath, localeFromPath, localizedSitePath, logicalAssetPath, postAliases, postAliasesForLocale, postSlug, resolveInternalHref, resolvePostPath, routeManifestEntry, stripLocalePath } from '../src/lib/routing.ts'
+import { assetPath, assertNoRouteCollisions, authorPath, customPagePath, localeFromPath, localizedSitePath, logicalAssetPath, postAliases, postAliasesForLocale, postSlug, resolveInternalHref, resolvePostCover, resolvePostPath, resolveRuntimeAsset, routeManifestEntry, stripLocalePath } from '../src/lib/routing.ts'
 import { paginate, selectHomePosts } from '../src/lib/posts.ts'
 import { normalizeLocale } from '../src/lib/i18n.ts'
 import { rehypeSecurity } from '../src/lib/rehype-security.ts'
@@ -26,7 +26,9 @@ import { createDiaChatSession } from '../src/lib/dia/chat-session.ts'
 import { whaleCopy } from '../src/lib/dia/copy.ts'
 import { createSearchController, stepSearchSelection } from '../src/lib/search-helpers.ts'
 import { normalizeRecentComments } from '../src/lib/recent-comments.ts'
-import { pageSlug } from '../src/lib/localized-route.ts'
+import { collectLocalizedStaticPaths, pageSlug } from '../src/lib/localized-route.ts'
+import { buildCustomPageLocaleLinks } from '../src/lib/locale-links.ts'
+import { collectHtmlExtensionAliases } from '../src/lib/alias-redirect.ts'
 import { createDevKatexMiddleware, resolveKatexAsset } from './dev-katex-assets.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/legacy-title-hash.json', import.meta.url), 'utf8'))
@@ -727,25 +729,47 @@ assert.equal(logicalAssetPath('/og/frontend/intro.svg', '/og/'), '/og/og/fronten
   }
 }
 
-// Review Round 4 — P1-03: Explicit punctuation slugs (C, C#, C++) never lose '#' fragment, never collide, and stay consistent with OG card paths
+// Review Round 4 & Round 5 — P1-03: Explicit punctuation slugs (C, C#, C++) preserve URL-valid '+' for historical links/comments while normalizing '#'
 const postLangC = { id: 'lang-c', data: normalizeLegacyData({ title: 'C Programming', date: '2026-01-01', slug: 'C' }) }
 const postLangCSharp = { id: 'lang-cs', data: normalizeLegacyData({ title: 'C Sharp Programming', date: '2026-01-02', slug: 'C#' }) }
 const postLangCpp = { id: 'lang-cpp', data: normalizeLegacyData({ title: 'C++ Programming', date: '2026-01-03', slug: 'C++' }) }
 assert.equal(resolvePostPath(postLangC), '/post/C/')
 assert.equal(resolvePostPath(postLangCSharp), '/post/C-sharp/')
-assert.equal(resolvePostPath(postLangCpp), '/post/C-plus-plus/')
+assert.equal(resolvePostPath(postLangCpp), '/post/C++/')
 assert.equal(ogCardPathForPost(postLangC, 'en'), '/og/C.svg')
 assert.equal(ogCardPathForPost(postLangCSharp, 'en'), '/og/C-sharp.svg')
-assert.equal(ogCardPathForPost(postLangCpp, 'en'), '/og/C-plus-plus.svg')
+assert.equal(ogCardPathForPost(postLangCpp, 'en'), '/og/C++.svg')
+const cppManifest = routeManifestEntry(postLangCpp)
+assert.ok(cppManifest.aliases.includes('/post/C++.html'), 'C++ slug must retain /post/C++.html historical alias')
+assert.equal(cppManifest.commentPath, '/post/C++/')
+assert.equal(commentIdentity('waline', { legacyUid: cppManifest.legacyUid, canonicalPath: cppManifest.canonicalUrlPath, legacyPath: cppManifest.commentPath }), '/post/C++/')
+assert.equal(commentIdentity('twikoo', { legacyUid: cppManifest.legacyUid, canonicalPath: cppManifest.canonicalUrlPath, legacyPath: cppManifest.commentPath }), '/post/C++/')
+assert.equal(commentIdentity('valine', { legacyUid: cppManifest.legacyUid, canonicalPath: cppManifest.canonicalUrlPath, legacyPath: cppManifest.commentPath }), '/post/C++')
 assert.equal(postLangCSharp.data.legacyUid, legacyUid('C Sharp Programming'), 'legacyUid must remain title-derived and unaffected by slug normalization')
 assert.doesNotThrow(() => assertNoRouteCollisions([postLangC, postLangCSharp, postLangCpp], 'en'))
 
-// Review Round 4 — P1-04: .htm preserved verbatim, .html preserved, uppercase .HTML/.HTM rejected upfront with migration guidance
+// Review Round 4 & Round 5 — P1-04: .htm, index.htm, and .html historical aliases coexist cleanly; uppercase .HTML/.HTM rejected upfront
 const htmPost = { id: 'htm-entry', data: normalizeLegacyData({ title: 'Legacy HTM', date: '2026-01-01', permalink: '/old/a.htm' }) }
 assert.equal(resolvePostPath(htmPost), '/old/a/')
 assert.ok(postAliases(htmPost).includes('/old/a.htm'), 'original .htm permalink must be preserved as .htm alias without rewriting to .html')
+assert.ok(postAliases(htmPost).includes('/post/htm-entry.html'), 'default .html slug alias must also be retained')
 assert.equal(routeManifestEntry(htmPost).commentPath, '/old/a.htm')
 assert.doesNotThrow(() => assertNoRouteCollisions([htmPost], 'en'))
+
+const indexHtmPost = { id: 'idx-htm', data: normalizeLegacyData({ title: 'Index HTM', date: '2026-01-01', slug: 'a', legacyPermalinks: ['/old/index.htm'] }) }
+assert.ok(postAliases(indexHtmPost).includes('/old/index.htm'), '/old/index.htm must remain an explicit .htm alias')
+assert.ok(postAliases(indexHtmPost).includes('/post/a.html'), 'default /post/a.html alias must remain alongside /old/index.htm')
+assert.deepEqual(
+  collectHtmlExtensionAliases([indexHtmPost], '.htm').map((entry) => entry.params.alias),
+  ['old/index'],
+)
+
+const coexistHtmHtmlPost = { id: 'coexist-htm', data: normalizeLegacyData({ title: 'Coexist HTM', date: '2026-01-01', slug: 'coexist', legacyPermalinks: ['/post/coexist.htm'] }) }
+assert.ok(postAliases(coexistHtmHtmlPost).includes('/post/coexist.htm'))
+assert.ok(postAliases(coexistHtmHtmlPost).includes('/post/coexist.html'), 'explicit /post/coexist.htm must not drop default /post/coexist.html')
+assert.deepEqual(collectHtmlExtensionAliases([coexistHtmHtmlPost], '.htm').map((entry) => entry.params.alias), ['post/coexist'])
+assert.deepEqual(collectHtmlExtensionAliases([coexistHtmHtmlPost], '.html').map((entry) => entry.params.alias), ['post/coexist'])
+
 assert.throws(
   () => normalizeLegacyData({ title: 'Upper HTML', date: '2026-01-01', legacyPermalinks: ['/old/b.HTML'] }),
   /Invalid uppercase HTML permalink extension.*\/old\/b\.html/i,
@@ -754,6 +778,45 @@ assert.throws(
   () => assertNoRouteCollisions([routePost('upper-direct', { legacyPermalinks: ['/old/b.HTML'] })], 'en'),
   /Invalid uppercase HTML permalink extension.*\/old\/b\.html/i,
 )
+
+// Review Round 5 — P0-01, P1-01, P1-05: CN runtime asset policy, nested custom page locale links, and /assets/ base default cover
+assert.equal(
+  resolveRuntimeAsset('https://example.org/avatar.png', { fallback: '/favicon.svg', cdnMode: 'cn', siteOrigin: 'https://example.com' }),
+  '/favicon.svg',
+)
+assert.equal(
+  resolveRuntimeAsset('https://example.com/avatar.png', { fallback: '/favicon.svg', cdnMode: 'cn', siteOrigin: 'https://example.com' }),
+  'https://example.com/avatar.png',
+)
+assert.equal(
+  resolveRuntimeAsset('https://example.org/qr.png', { fallback: '', cdnMode: 'cn', siteOrigin: 'https://example.com' }),
+  '',
+)
+assert.equal(
+  resolvePostCover('https://example.org/a.png', { cdnMode: 'cn', siteOrigin: 'https://example.com', base: '/assets/' }),
+  '/assets/assets/default-cover.jpg',
+)
+assert.equal(
+  resolvePostCover(undefined, { base: '/assets/' }),
+  '/assets/assets/default-cover.jpg',
+)
+
+const nestedEnPage = {
+  id: 'en/docs/intro',
+  data: normalizeLegacyData({ title: 'Docs Intro', date: '2026-01-01', lang: 'en', translationKey: 'docs-intro' }, 'page'),
+}
+const nestedCnPage = {
+  id: 'zh-CN/docs/intro',
+  data: normalizeLegacyData({ title: '文档导论', date: '2026-01-01', lang: 'zh-CN', translationKey: 'docs-intro' }, 'page'),
+}
+assert.equal(customPagePath(pageSlug(nestedEnPage), 'en'), '/page/docs/intro/')
+assert.equal(customPagePath(pageSlug(nestedCnPage), 'zh-CN'), '/cn/page/docs/intro/')
+assert.ok(collectLocalizedStaticPaths([], [nestedEnPage, nestedCnPage], 'zh-CN').includes('page/docs/intro'))
+const nestedPageLinks = buildCustomPageLocaleLinks([nestedEnPage, nestedCnPage], nestedEnPage, 'en')
+assert.equal(nestedPageLinks.localeLinks.en, '/page/docs/intro/')
+assert.equal(nestedPageLinks.localeLinks['zh-CN'], '/cn/page/docs/intro/')
+assert.equal(nestedPageLinks.alternateLocaleLinks.en, '/page/docs/intro/')
+assert.equal(nestedPageLinks.alternateLocaleLinks['zh-CN'], '/cn/page/docs/intro/')
 
 // Review Round 4 — P1-05: Search async loading invalidates stale selection and ignores Enter / IME composition mid-flight
 {

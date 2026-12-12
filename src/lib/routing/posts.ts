@@ -5,11 +5,12 @@ import {
   entryRelativeSlug,
   isHtmlAliasFileRoute,
   normalizeSlugPath,
+  resolvePageSlug,
 } from '../permalink-utils.ts'
 import type { PostEntry, RouteManifestEntry, RouteMode, RouteOptions } from './types.ts'
 import { configuredPathSlugMode, localePath, normalizeRoutePath, sitePath, stripLocalePath } from './paths.ts'
 
-export { assertValidPermalinkPath, entryRelativeSlug, isHtmlAliasFileRoute, normalizeSlugPath }
+export { assertValidPermalinkPath, entryRelativeSlug, isHtmlAliasFileRoute, normalizeSlugPath, resolvePageSlug }
 
 function defaultMode(post: PostEntry): RouteMode {
   if (post.data.permalink) return 'explicit'
@@ -31,8 +32,10 @@ function toCanonicalDirectoryRoute(route: string): string {
 function normalizeAliasRoute(route: string, locale: AuroraLocale, postId?: string): string {
   assertValidPermalinkPath(route, postId)
   const localized = localePath(route, locale)
-  if (/\/index\.(?:html|htm)$/.test(localized)) {
-    return normalizeRoutePath(localized.replace(/\/index\.(?:html|htm)$/, '/'))
+  // Only `/index.html` is natively served by directory routes (`.../index.html`).
+  // Historical `/index.htm` paths must be preserved as explicit `.htm` file endpoints.
+  if (/\/index\.html$/.test(localized)) {
+    return normalizeRoutePath(localized.replace(/\/index\.html$/, '/'))
   }
   return localized
 }
@@ -70,11 +73,7 @@ export function postAliasesForLocale(post: PostEntry, locale: AuroraLocale): str
   }
   const slugPath = resolvePostPath(post, { mode: 'slug', locale })
   const uidPath = resolvePostPath(post, { mode: 'uid', locale })
-  const defaultHtmlAlias = `${slugPath.replace(/\/$/, '')}.html`
-  const defaultHtmAlias = `${slugPath.replace(/\/$/, '')}.htm`
-  if (!aliases.has(defaultHtmAlias)) {
-    aliases.add(defaultHtmlAlias)
-  }
+  aliases.add(`${slugPath.replace(/\/$/, '')}.html`)
   if (uidPath !== canonical) aliases.add(uidPath)
   if (slugPath !== canonical) aliases.add(slugPath)
   aliases.delete(canonical)

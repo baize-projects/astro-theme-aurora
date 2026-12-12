@@ -14,7 +14,7 @@ import MermaidIsland from '../islands/MermaidIsland.vue'
 import RichEmbedIsland from '../islands/RichEmbedIsland.vue'
 import ArticleShareBarIsland from '../islands/ArticleShareBarIsland.vue'
 import { resolvePostAuthor } from '../lib/authors'
-import { config } from '../lib/config'
+import { config, optionalSiteAsset, siteAsset, sitePostCover } from '../lib/config'
 import {
   countWords,
   hasCodeBlocks,
@@ -25,7 +25,7 @@ import {
 import { excerptFor } from '../lib/posts'
 import { recommendRelatedPosts } from '../lib/related-posts'
 import { collectSeriesPosts } from '../lib/series'
-import { currentBaseUrl, logicalAssetPath, postPath, publicAssetPath, sitePath, type RouteManifestEntry } from '../lib/routing'
+import { currentBaseUrl, postPath, sitePath, type RouteManifestEntry } from '../lib/routing'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 
 interface Props {
@@ -51,7 +51,7 @@ const {
 const { Content, headings } = await render(post)
 const messages = messagesFor(locale)
 const description = post.data.description || excerptFor(post)
-const coverSrc = post.data.cover ? publicAssetPath(post.data.cover) : logicalAssetPath('/assets/default-cover.jpg')
+const coverSrc = sitePostCover(post.data.cover)
 const body = post.body || ''
 const hasCode = hasCodeBlocks(body)
 const hasMermaid = hasMermaidBlocks(body)
@@ -73,7 +73,7 @@ const referenceDateIso = (post.data.updated || post.data.date).toISOString()
 const canonicalAbsoluteUrl = new URL(sitePath(manifest.canonicalPath), Astro.site || config.site.url).toString()
 const sponsorMethods = config.sponsor.methods.map((method) => ({
   name: method.name,
-  qr: method.qr ? publicAssetPath(method.qr) : '',
+  qr: method.qr ? optionalSiteAsset(method.qr) : '',
   url: method.url,
   color: method.color,
 }))
@@ -112,7 +112,7 @@ const showViewsBadge = valineVisitor || walineVisitor || twikooVisitor || busuan
       </div>
       <h1 class="article-title">{post.data.title}</h1>
       <div class="article-author-row">
-        <img src={publicAssetPath(authorProfile.avatar)} alt="" />
+        <img src={siteAsset(authorProfile.avatar)} alt="" />
         <strong>
           {messages.author}:{' '}
           <a
