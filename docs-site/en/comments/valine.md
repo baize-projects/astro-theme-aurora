@@ -1,22 +1,54 @@
 # Valine (Legacy Runtime)
 
-Valine remains available for existing Aurora sites; for new deployments, first compare the actively supported [comment options](/comments/). Valine uses LeanCloud as its external data service. Follow the [official Valine quick start](https://valine.js.org/en/quickstart.html): create a LeanCloud application, obtain its **client App ID and App Key**, and configure any domain allowlist/security settings required by your LeanCloud region and application. The client identifiers are public; the LeanCloud **Master Key**, account password and admin credentials are not.
+Aurora 3.0 retains a pinned **Valine 1.5.3** (`valine@1.5.3` + `leancloud-storage@3.15.0`) compatibility adapter primarily for existing Aurora 2.x blogs that already store historical comment threads in LeanCloud and want to migrate to Astro without re-platforming comments immediately.
+
+::: tip Recommended Alternatives for New Sites
+For newly created blogs, prefer **[giscus](/comments/giscus)** (zero-server GitHub Discussions), **[Waline](/comments/waline)** (actively maintained Valine successor with server-side moderation and database portability), or **[Twikoo](/comments/twikoo)**. Note that Waline can even connect directly to an existing LeanCloud comment database!
+:::
+
+## 1. LeanCloud Setup & Security Rules
+
+1. Create or open your LeanCloud application and locate your public **`App ID`** and **`App Key`** (Client Key).
+2. **Never put your LeanCloud `Master Key` in `_config.yml` or `PUBLIC_*` variables!** Every value passed to Valine runs inside visitors' browsers.
+3. Configure **Web Security Domains (安全域名)** in your LeanCloud dashboard to restrict API requests to your production blog origin (e.g. `https://blog.example.com`), and review `_Comment` / `Counter` class ACL permissions regularly.
+
+## 2. Connect Aurora in `_config.yml`
 
 ```yaml
 comments:
   provider: valine
   valine:
-    app_id: YOUR_PUBLIC_APP_ID
-    app_key: YOUR_PUBLIC_APP_KEY
-    avatar: mp
+    app_id: your-public-leancloud-app-id
+    app_key: your-public-leancloud-app-key
+    avatar: mp                                # mp | identicon | monsterid | wavatar | retro | robohash | blank | mm
     placeholder: Leave your thoughts behind~
-    visitor: false
+    visitor: false                            # true enables LeanCloud Counter article pageview badge
     avatar_force: false
-    language: auto
+    language: auto                            # auto | en | zh-CN | zh-TW
     meta: [nick, mail]
     required_fields: [nick]
 ```
 
-Replace placeholders with your application's public values. Aurora loads its pinned Valine 1.5.3 client. Build and test a comment from the final domain; check the actual LeanCloud record and security-domain settings if requests fail. Aurora does not provide Valine Recent Comments, and Valine-Admin is not a required Aurora component. Preserve old data and compare page paths before migration.
+Build-time environment overrides `PUBLIC_VALINE_APP_ID` and `PUBLIC_VALINE_APP_KEY` are also supported.
 
-In CN delivery mode, Valine's built-in emoji picker is removed because its default Sina images are not locally distributable. Plain-text comments remain available. The LeanCloud endpoint and client credentials follow the same Valine initialization rules in EN and CN. Valine's optional IP lookup at `pubstatic.b0.upaiyun.com` is a service request for comment metadata, not a static client asset.
+### Complete Field Reference (`comments.valine`)
+
+| Key | Type | Default | Constraints & Behavior |
+| --- | --- | --- | --- |
+| `app_id` | `string` (`<= 256` chars) | `''` | Public LeanCloud Application ID (env override: `PUBLIC_VALINE_APP_ID`). |
+| `app_key` | `string` (`<= 256` chars) | `''` | Public LeanCloud Client App Key—**never** the Master Key (env override: `PUBLIC_VALINE_APP_KEY`). |
+| `avatar` | `'mp' \| 'identicon' \| 'monsterid' \| 'wavatar' \| 'retro' \| 'robohash' \| 'blank' \| 'mm'` | `'mp'` | Gravatar fallback style for commenters. |
+| `placeholder` | `string` (`<= 500` chars) | `'Leave your thoughts behind~'` | Comment textarea placeholder prompt. |
+| `visitor` | `boolean` | `false` | Enables Valine's LeanCloud `Counter` pageview tracker and displays `.leancloud_visitors` in the article hero banner. |
+| `avatar_force` | `boolean` | `false` | Forces fresh avatar lookup when rendering comments. |
+| `language` | `'auto' \| 'en' \| 'zh-CN' \| 'zh-TW'` | `'auto'` | `auto` follows the active route's locale (`en`, `zh-CN`, or `zh-TW`). |
+| `meta` | Array of `'nick' \| 'mail' \| 'link'` (`max 3`) | `[nick, mail]` | Visible commenter metadata inputs. |
+| `required_fields` | Array of `'nick' \| 'mail' \| 'link'` (`max 3`) | `[nick]` | Required commenter inputs before submitting. |
+
+---
+
+## 3. Migration Identity & Operational Boundaries
+
+- **Trailing-Slash Compatibility with Aurora 2.x**: Aurora 2.x called `cleanPath()` before initializing Valine, stripping the trailing slash from non-root paths (e.g. `/post/hello` rather than `/post/hello/`). Aurora 3's `commentIdentity('valine', ...)` reproduces this exact slash-free key automatically—both for the Valine comment thread and for `.leancloud_visitors` (`id="/post/hello"`)—so existing LeanCloud `_Comment` and `Counter` rows match seamlessly!
+- **Unavailable in `site_meta.cdn: cn`**: Because Valine communicates directly with external LeanCloud API servers (and third-party avatar/IP endpoints), `AuroraConfigSchema` rejects `comments.provider: valine` when `site_meta.cdn: cn` is set. Migrate to self-hosted [Waline](/comments/waline) or [Twikoo](/comments/twikoo) if you require `site_meta.cdn: cn`.
+- **No Sidebar Recent Comments & No `valine.admin`**: Aurora 3 does not query LeanCloud directly for sidebar Recent Comments (the sidebar displays an empty state), and legacy `valine.admin` YAML keys are ignored with a migration warning.

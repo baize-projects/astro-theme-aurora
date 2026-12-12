@@ -1,11 +1,62 @@
 # 部署到 Cloudflare Pages
 
-本指南使用 **Cloudflare Pages Git 集成**与 Aurora 的静态 `dist/` 产物。普通 Aurora 博客不需要 Astro Cloudflare SSR adapter。Cloudflare 当前的 [Pages 概览](https://developers.cloudflare.com/pages/)建议新应用项目使用 Workers；Pages 仍有官方文档，也支持这个静态部署。
+Cloudflare Pages 可直接托管 Aurora 编译生成的 `dist/` 纯静态目录，无需编写任何 Workers 函数即可享受全球边缘缓存、自动 HTTPS 证书以及零冷启动访问体验。
 
-1. 将配置好的 Aurora 仓库推送到 GitHub 或 GitLab。在 Cloudflare 创建连接该仓库的 **Pages** 项目，选择实际发布的生产分支。
-2. 构建设置使用 `pnpm build`，输出目录为 `dist`（Cloudflare Astro 指南给出等效的 `npm run build`/`dist`）。项目根目录为仓库根目录。
-3. 确保构建环境提供 Node.js 22.13+ 与 pnpm 11.19+；如果自动默认值不同，按当前 [Pages 构建配置](https://developers.cloudflare.com/pages/configuration/build-configuration/)设置版本。保留锁文件；显式配置安装步骤时使用 frozen install。
-4. 将生产环境 `ASTRO_SITE` 设为最终规范源站；根路径 Pages/自定义域名站点将 `ASTRO_BASE` 设为 `/`。部署并检查生成站点。
-5. 在 Pages 域名设置中按 Cloudflare 步骤添加并验证自定义域名；修改 `ASTRO_SITE` 后重新部署。预览分支部署可能有不同域名，索引前检查规范 URL。
+## 方式一：连接 Git 仓库自动构建
 
-`dist/` 就是用户博客的完整产物。仓库的 Docs/Demo 合并 Pages 工作流是另一个用途。CSS/图片丢失或 RSS 链接错误时，对照[域名与 Base 路径](/cn/deploy/domains-and-base)检查实际 URL。当前控制台细节见 Cloudflare 官方 [Astro on Pages 指南](https://developers.cloudflare.com/pages/framework-guides/deploy-an-astro-site/)与[自定义域名指南](https://developers.cloudflare.com/pages/configuration/custom-domains/)。
+1. 登录 **Cloudflare 控制台 → Workers & Pages → 创建 → Pages → 连接到 Git**，授权并选择你的博客仓库。
+2. 填写 **构建设置（Build settings）**：
+   - **生产分支（Production branch）**：`main`（或你的正式发布分支）
+   - **框架预设（Framework preset）**：`Astro`
+   - **构建命令（Build command）**：`pnpm build`
+   - **构建输出目录（Build output directory）**：`dist`
+3. 展开 **环境变量（Environment variables）**，配置 Node 版本与站点正式源站地址：
+
+| 变量名 | 示例值 | 用途说明 |
+| --- | --- | --- |
+| `NODE_VERSION` | `22.13.0` | 指定 Cloudflare 构建容器使用 Node `>= 22.13.0` |
+| `ASTRO_SITE` | `https://blog.example.com` | 正式生产域名（未绑定自定义域名时可先填 `https://<项目名>.pages.dev`） |
+| `ASTRO_BASE` | `/` | 根路径部署 |
+
+::: tip Cloudflare 构建镜像的 pnpm 版本匹配
+仓库 `package.json` 已声明 `"packageManager": "pnpm@11.19.0"`，Cloudflare Pages v2 构建镜像会通过 Corepack 自动启用对应版本。若旧项目构建镜像提示 pnpm 版本过低，可添加环境变量 `ENABLE_EXPERIMENTAL_COREPACK=1`，或将构建命令写为 `corepack enable && pnpm build`。
+:::
+
+## 方式二：通过 GitHub Actions 构建并直传（Wrangler Direct Upload）
+
+如果你希望在发布前先在 GitHub Actions 中执行完整的 `pnpm test` 校验，或完全锁定 CI 构建环境，可在 GitHub Actions 中构建 `dist/` 后通过 `wrangler pages deploy` 直接推送产物：
+
+```yaml
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.0'
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          ASTRO_SITE: https://blog.example.com
+          ASTRO_BASE: /
+      - name: 上传 dist 至 Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=my-aurora-blog --branch=main
+```
+
+## 自定义域名、统计脚本与边缘加速注意事项
+
+- **自定义域名生效后触发重构建**：在 Cloudflare Pages 的 **Custom domains** 绑定自定义域名并更新 `site.url`（或 `ASTRO_SITE`）后，请触发一次重新构建，确保 `/sitemap.xml`、`/rss.xml`、`/llms.txt` 与 HTML 中的 `<link rel="canonical">` 指向你的正式域名而非 `*.pages.dev`。
+- **避免重复注入 Cloudflare Web Analytics**：Cloudflare 控制台自带一键注入 Web Analytics 的开关，而 Aurora 的 `_config.yml` 也内置了 `analytics.cloudflare`。两者**二选一**即可，请勿同时开启以免重复加载 `beacon.min.js`。使用 Aurora 内置的 `analytics.cloudflare` 还能额外自动尊重访客浏览器的 `Do Not Track` / `GPC` 隐私信号，并在 `site_meta.cdn: cn` 模式下自动关闭。
+- **关闭 Rocket Loader**：如果自定义域名启用了 Cloudflare CDN 代理（橙色云朵），请保持旧版 **Rocket Loader** 处于关闭状态——Astro 的按需水合岛屿已采用原生现代 ES Module 异步分包加载，无需任何第三方脚本改写器介入。

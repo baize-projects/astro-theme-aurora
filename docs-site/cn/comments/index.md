@@ -1,17 +1,50 @@
-# 评论系统
+# 选择评论系统
 
-Aurora 博客是静态站点；评论依赖独立服务。在后端或仓库准备好之前，保持 `comments.provider: none`。一次只运行一个服务商，单篇文章可用 frontmatter `comments: false` 关闭评论。服务商记录是外部数据：改变路径或服务商不会自动迁移旧评论。
+由于 Aurora 3.0 构建产物为纯静态 HTML，读者评论数据存储在独立部署的外部讨论区或评论服务中，并由 `CommentIsland` 在访客滚动到文章底部 `#comments` 可视区域（`client:visible`）时按需异步挂载，不阻塞正文首屏加载。
 
-| 服务商 | 定位与存储 | 访客登录 | 独立服务 | Aurora 最新评论 | 迁移提示 |
-| --- | --- | --- | --- | --- | --- |
-| [giscus](/cn/comments/giscus) | 一等集成；GitHub Discussions | 评论需 GitHub 账号 | 不需自托管服务；需公开仓库与 App | 不支持 | 映射须匹配 Discussions。 |
-| [Waline](/cn/comments/waline) | 一等集成；自有 Waline 服务端/数据库 | 可配置 | 需要 | 支持 | 保留服务端数据和路径。 |
-| [Twikoo](/cn/comments/twikoo) | 一等集成；云函数/服务端与存储 | 服务商流程 | 需要 | 支持 | 保留后端和路径。 |
-| [Valine](/cn/comments/valine) | 旧版运行时；LeanCloud | 服务商流程 | LeanCloud 服务 | 不支持 | 为已有站点保留。 |
-| [Gitalk](/cn/comments/gitalk-migration) | 已移除；GitHub Issues | GitHub OAuth | Aurora 3 不可用 | 不支持 | 转为 Discussions 后核对。 |
+建站初期建议保持默认的 `comments.provider: none`；待评论后端或 GitHub Discussions 配置就绪后，再在 `_config.yml` 中启用其中一种服务商。单篇文章或独立页面随时可通过 Frontmatter 设置 `comments: false`（或旧版别名 `comment: false`）单独关闭评论区。
 
-在 `_config.yml` 设置服务商及其**公开**客户端配置，构建后在真实文章测试。`comments.recent_comments.enabled` 默认 `true`，`count` 默认 `5`，但 Aurora 只有 Waline 和 Twikoo 最新评论适配器。giscus 和 Valine 的侧栏为空/不可用属于预期。密码、数据库 URL、PAT、OAuth 密钥和管理凭据必须留在服务商基础设施。字段默认值见[配置指南](/cn/guide/configuration)。
+## 支持的评论系统全景对比
 
-## CDN 模式
+| 评论系统 | 集成级别 | 数据存储位置 | 访客登录要求 | 侧栏「最新评论」支持 | 文章阅读量徽章 | `site_meta.cdn: cn` 同源模式支持 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **[giscus](/cn/comments/giscus)** | 一等集成（`@giscus/vue`） | GitHub Discussions | 需登录 GitHub 账号 | 不支持 | 不提供 | **不可用**（依赖外部 `giscus.app` 与 GitHub iframe） |
+| **[Waline](/cn/comments/waline)** | 一等集成（`@waline/client`） | 自建 Waline 服务端 + 数据库 | 支持匿名或可选/强制登录 | **支持** | **支持**（阅读量 + 评论数统计） | **支持**（`server_url` 须同源或走本站 `/...` 反代） |
+| **[Twikoo](/cn/comments/twikoo)** | 一等集成（`twikoo`） | 自建 Node/Docker/Vercel 或腾讯云开发 | 支持匿名及 QQ/Gravatar 头像 | **支持** | **支持**（`#twikoo_visitors`） | **支持**（`env_id` 须同源或走本站 `/...` 反代；内置打包本地 Cap WASM、OwO 与 Prism） |
+| **[Valine](/cn/comments/valine)** | 旧版兼容运行时（`valine`） | LeanCloud 存储服务 | 支持匿名评论 | 不支持 | 可选（`valine.visitor: true`） | **不可用**（依赖外部 LeanCloud 第三方服务） |
+| **[Gitalk](/cn/comments/gitalk-migration)** | **已移除运行时** | GitHub Issues | *（前端暴露 OAuth Secret 不安全）* | — | — | 请按指南迁移至 [giscus](/cn/comments/gitalk-migration) |
 
-EN 保持既有公共 CDN 客户端加载；CN 将 Valine、Twikoo（含 CloudBase）、Waline 及其所需静态资源随站点托管。giscus 客户端已由 Vite 打包，giscus.app 服务仍在站外。最新评论使用与正文相同的模式。
+---
+
+## 全局评论与侧栏最新评论配置
+
+```yaml
+comments:
+  provider: none # none | giscus | waline | twikoo | valine
+  recent_comments:
+    enabled: true
+    count: 5     # 整数 1..20（仅在 provider 为 waline 或 twikoo 时生效）
+```
+
+- **环境变量覆盖**：构建期可通过 `PUBLIC_COMMENT_PROVIDER` 覆盖 `comments.provider`。
+- **侧栏最新评论（`comments.recent_comments`）**：当启用 `waline` 或 `twikoo` 且 `recent_comments.enabled: true` 时，`RecentCommentsIsland` 会在客户端拉取最近 `count`（`1..20`）条评论，结合构建期生成的路由映射表自动匹配对应文章标题与多语言链接；在 `site_meta.cdn: cn` 模式下还会自动过滤非同源的第三方访客头像请求。`giscus` 与 `valine` 不提供全站最新评论接口，侧栏会优雅展示空状态提示。
+- **官方 Demo 数据隔离**：Aurora 官方在线预览站侧栏展示的评论属于确定性本地演示数据（`demoComments`），你的实际站点构建绝不会混入任何虚拟评论。
+
+---
+
+## 评论线程路径身份（Identity）与历史迁移规则
+
+评论数据保存在外部服务商数据库中，修改域名、Base 子路径或文章 Slug 前请核对各服务商的线程匹配键规则：
+
+| 评论系统 | Aurora 默认传入的评论标识键 | 单篇文章 / 页面覆盖方式 |
+| --- | --- | --- |
+| **Waline** | 规范化后的 `commentPath`（完整保留 `.html`/`.htm` 旧文件后缀，目录路由则保留末尾 `/`） | Frontmatter 设置 `commentPath: /old/2024/post.html`（或写入 `legacyPermalinks`） |
+| **Twikoo** | 规范化后的 `commentPath`（完整保留 `.html`/`.htm` 旧文件后缀，目录路由则保留末尾 `/`） | Frontmatter 设置 `commentPath: /old/2024/post.html`（或写入 `legacyPermalinks`） |
+| **Valine** | **去除末尾斜杠**的 `commentPath`（精确还原 Aurora 2.x 旧版 `cleanPath()` 行为） | Frontmatter 设置 `commentPath: /old/2024/post`（或写入 `legacyPermalinks`） |
+| **giscus** | 默认使用浏览器 `pathname`（含 `site.base` 与 `/cn/`、`/tw/`）；当 `mapping: specific` 时支持按页展开 `{legacyUid}` | Frontmatter 设置 `commentId: custom-uid`（搭配 `mapping: specific` 与 `term: "{legacyUid}"`） |
+
+正式切换流量前，可在执行 `pnpm build` 后打开 `dist/route-manifest.json`，逐篇核对生成的 `commentPath` 与 `commentId`。
+
+## 安全红线
+
+切勿将数据库连接串、LeanCloud `Master Key`、Waline 服务端 `JWT_TOKEN` / 管理员密码 / SMTP 密钥、GitHub Personal Access Token 或 OAuth `Client Secret` 写入 `_config.yml` 或任何 `PUBLIC_*` 环境变量中。Aurora 配置文件只接收公开客户端连接参数（`repo_id`、`server_url`、`env_id`、公开 `app_id`/`app_key`）。

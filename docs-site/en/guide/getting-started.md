@@ -1,70 +1,139 @@
 # Getting Started
 
-## Requirements
+Aurora 3.0 is a static-first Astro blog theme engineered for expressive technical and personal publishing. It preserves the signature auroral gradient aesthetic while moving content collections, taxonomy routing, math rendering, syntax highlighting, OpenGraph card generation, and local full-text search into a deterministic build-time pipeline. Vue 3 islands hydrate only where client interactivity genuinely adds value.
 
-- Node.js 22.13 or newer
-- pnpm 11.19 or newer
-- A Git working copy of this repository
+## System Requirements
 
-## Clone and install
+Before cloning the repository, verify that your local development and CI environments satisfy the pinned engine constraints declared in `package.json`:
 
-```sh
-git clone https://github.com/yanpuzhen/astro-theme-aurora.git
-cd astro-theme-aurora
+| Dependency | Version Requirement | Purpose |
+| --- | --- | --- |
+| **Node.js** | `>= 22.13.0` | Astro 5 static build pipeline, native `Intl.Segmenter`, and verification scripts |
+| **pnpm** | `>= 11.19.0` | Deterministic lockfile resolution (`pnpm@11.19.0`) |
+| **Git** | `>= 2.30` | Repository cloning, branch workflow, and VitePress `lastUpdated` timestamps |
+
+::: tip Package Manager Recommendation
+Always install dependencies with `pnpm install --frozen-lockfile` so build-time packages (Astro, Shiki, KaTeX, Pagefind, and pinned local comment assets) match the audited release versions.
+:::
+
+## Quick Start
+
+Clone the repository, install dependencies, edit `_config.yml`, and start the local development server:
+
+```bash
+git clone https://github.com/yanpuzhen/astro-theme-aurora.git my-aurora-blog
+cd my-aurora-blog
 pnpm install --frozen-lockfile
-```
-
-## Develop and preview
-
-Edit `_config.yml` at the repository root for the site title, author, theme, menu, socials, comments, footer, friend links, and SEO defaults. It is the routine user configuration interface; do not edit `src/lib/config.ts`. The YAML is parsed and validated during the build. Effective precedence is **environment overrides > `_config.yml` > Aurora defaults**. A missing file falls back to defaults; malformed or invalid values fail the build.
-
-Set your public origin and deployment base in `_config.yml` for a stable deployment. Environment values remain useful for CI and platform-specific builds:
-
-```sh
-ASTRO_SITE=https://example.com ASTRO_BASE=/blog/ pnpm build
-```
-
-Run the Aurora site locally:
-
-```sh
 pnpm dev
 ```
 
-The documentation site has its own VitePress server:
+Open `http://localhost:4321` in your browser. During `pnpm dev`, Astro watches `_config.yml`, `src/content/posts/`, and `src/content/pages/`, and mounts local development middlewares for KaTeX fonts, Pagefind assets, and (when `site_meta.cdn: cn` is active) local comment runtime bundles.
 
-```sh
-pnpm docs:dev
+## Project Directory Layout
+
+```text
+astro-theme-aurora/
+├── _config.yml                 # Primary user configuration file (validated at build time)
+├── .env.example                # Optional CI / platform environment override template
+├── astro.config.ts             # Astro, Remark/Rehype/KaTeX/Shiki pipeline & base-path wiring
+├── public/                     # Static files served as-is (avatars, logos, QR images, custom CSS/JS)
+│   ├── assets/                 # Default article covers and DeepSeek-chan static fallback sprite
+│   └── favicon.svg             # Default site logo and browser icon
+├── src/
+│   ├── content.config.ts       # Astro Content Collections schema & legacy normalizer wiring
+│   ├── content/
+│   │   ├── posts/              # Blog articles (.md, supports nested subdirectories)
+│   │   └── pages/              # Standalone pages such as about.md, links.md, projects.md
+│   ├── components/             # Zero-JS static Astro components (cards, heatmaps, footers, OG)
+│   ├── islands/                # Focused Vue 3 interactive islands (Search, Dia, Share, Lightbox)
+│   ├── layouts/                # BaseLayout.astro (SEO meta, JSON-LD, ClientRouter, theme boot)
+│   └── lib/                    # Typed Zod config schemas, Remark/Rehype plugins, routing & i18n
+└── docs-site/                  # Bilingual VitePress documentation site
 ```
 
-For a production-like site, build first and preview the static output:
+## Essential First Edits
 
-```sh
+### 1. Set Your Site Identity in `_config.yml`
+
+Open the root `_config.yml` and update your title, author profile, and production URL:
+
+```yaml
+site:
+  title: My Aurora Blog
+  subtitle: Systems, math, and design notes
+  author: Alex Rivera
+  description: A static-first multilingual engineering blog.
+  avatar: /images/avatar.png # Place file at public/images/avatar.png
+  logo: /favicon.svg
+  language: en               # en | zh-CN | zh-TW
+  multi_language: true       # Set false for an English-only single-locale site
+  timezone: Asia/Shanghai    # Valid IANA timezone for dates, archives & heatmap
+  started_date: '2025-01-01' # Optional YYYY-MM-DD for footer running-day count
+  url: https://blog.example.com
+  base: /
+```
+
+### 2. Create Your First Post
+
+Add a Markdown file at `src/content/posts/hello-aurora.md`:
+
+````md
+---
+title: Hello Aurora 3.0
+date: '2026-12-13'
+description: First build-time rendered post with Shiki and KaTeX.
+tags: [Astro, Aurora]
+categories: [Engineering]
+toc: true
+feature: true
+---
+
+Welcome to **Aurora 3.0**! Inline math like $e^{i\pi} + 1 = 0$ and syntax-highlighted code render purely at build time:
+
+```ts title="src/greeting.ts" line-numbers {2}
+export function greet(reader: string): string {
+  return `Welcome aboard, ${reader}!` // [!code ++]
+}
+```
+````
+
+Save the file and visit `http://localhost:4321/post/hello-aurora/` to preview the rendered article, table of contents, reading time, and automatic SVG OpenGraph metadata.
+
+### 3. Build and Verify Production Output
+
+Run a full production build before deploying:
+
+```bash
 pnpm build
 pnpm preview
-pnpm docs:build
-pnpm docs:preview
 ```
 
-## Create your first post
+Look closely at what `pnpm build` executes behind the scenes:
+1. **`astro check`**: Validates TypeScript types, Astro templates, and Content Collection frontmatter schemas.
+2. **`astro build`**: Compiles all static HTML routes, localized RSS feeds (`/rss.xml`, `/cn/rss.xml`, `/tw/rss.xml`), `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/llms-full.txt`, `/og/<slug>.svg` social cards, and `/route-manifest.json`.
+3. **`copy-prism-assets.mjs`**: Copies KaTeX stylesheets/fonts to `dist/_astro/katex/` (and local Prism grammars when `site_meta.cdn: cn` is enabled).
+4. **`pagefind --site dist`**: Indexes generated static HTML per language (`en`, `zh-cn`, `zh-tw`) into `dist/pagefind/` so search works immediately in `pnpm preview` and static hosts.
+5. **`copy-comment-assets.mjs` & `verify-distribution-inventory.mjs`**: Bundles local CN comment assets (when enabled) and emits `dist/THIRD_PARTY_NOTICES.txt` plus `dist/_licenses/`.
 
-Create a Markdown file below `src/content/posts/`. The filename is the default slug. Set `slug` or `permalink` for another URL; `permalinkMode: uid` deliberately selects a legacy UID path. A minimal post is:
+::: warning Full-Text Search in Development vs Production
+Pagefind indexes the compiled HTML inside `dist/`. After adding or editing articles, run `pnpm build` once so local search results (`Cmd/Ctrl + K` or `/search/`) reflect your latest posts.
+:::
 
-```md
----
-title: My first Aurora post
-date: '2026-09-20'
----
+## Core NPM Scripts
 
-Write in Markdown.
-```
+| Command | Description |
+| --- | --- |
+| `pnpm dev` | Start the Astro development server with hot module replacement |
+| `pnpm check` | Run `astro check` for TypeScript and frontmatter validation |
+| `pnpm build` | Run the full production build, Pagefind indexing, and license audit |
+| `pnpm preview` | Serve the compiled `dist/` directory locally |
+| `pnpm test` | Build and execute static build assertions, RC checks, and preflight suites |
+| `pnpm docs:dev` | Start the local VitePress documentation server |
+| `pnpm docs:build` | Build the bilingual documentation site under `docs-site/` |
 
-Pages live in `src/content/pages/`. The existing `about.md` becomes `/about/`; additional page entries become `/page/<id>/` and can be linked from content. The built-in menu flags do not add custom page entries.
+## Next Steps
 
-Use `/` for a root deployment. A GitHub Pages project site base must include its repository prefix and trailing slash. All internal links, RSS, sitemap, and robots URLs are composed from the same normalized base. See [Configuration Guide](/guide/configuration) for the workflow and [General Configuration](/configs/general) for every field.
-
-## Next steps
-
-1. Follow the [Configuration Guide](/guide/configuration) and [Writing Posts & Pages](/guide/writing-content).
-2. Choose a [comment system](/comments/) if you need one; deploy its external service first.
-3. Select [Vercel, Cloudflare Pages or GitHub Pages](/deploy/) and set your production origin/base.
-4. Check [SEO and feeds](/reference/seo-feeds) and [Troubleshooting](/reference/troubleshooting) after deployment.
+- Read the [Configuration Guide](/guide/configuration) to understand configuration precedence, safe defaults, and `en` vs `cn` asset delivery.
+- Explore [Writing Posts & Pages](/guide/writing-content) and [Markdown & Rich Syntax](/guide/markdown-syntax) to master code groups, alerts, math, Mermaid diagrams, and media embeds.
+- Discover [Interactive & Content Features](/guide/features) to configure DeepSeek-chan (`dia`), Zen reading mode, article sharing, Moments, Friend Links, and multi-author profiles.
+- Follow a platform walkthrough under [Deployment](/deploy/) when you are ready to publish.

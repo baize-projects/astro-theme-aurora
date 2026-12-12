@@ -1,13 +1,60 @@
 # Deploy to Vercel
 
-Aurora's ordinary output is static. Vercel can deploy `dist/` through a Git import; no `@astrojs/vercel` adapter is needed for this site.
+Vercel natively detects Astro projects and deploys Aurora's static `dist/` artifact onto its global edge network with automatic HTTPS and preview deployments for pull requests.
 
-1. Push your configured Aurora repository to a Git provider and [import it into Vercel](https://vercel.com/docs/frameworks/frontend/astro).
-2. Select the repository and production branch. Vercel recognizes Astro; check the project settings rather than assuming a detected command is correct.
-3. Use Node.js 22.13+ and pnpm 11.19+. Set install to `pnpm install --frozen-lockfile` if you need an explicit command, build to `pnpm build`, and output directory to `dist`.
-4. Set `ASTRO_SITE` to your final production origin, for example `https://blog.example.com`, and `ASTRO_BASE` to `/`. Set them in the production environment; leave provider secrets on their own servers.
-5. Deploy, then inspect the production URL, a post, search, both languages, and [SEO/feeds](/reference/seo-feeds).
+## 1. Configure `_config.yml` (or Environment Overrides)
 
-Vercel creates preview deployments for nonproduction changes. Their preview host differs from the configured production canonical origin; that is intentional when the same build configuration is used. Review canonical links before sharing a preview as an indexable site. For a custom domain, add it in the Vercel project domain settings, complete Vercel's DNS verification, update `ASTRO_SITE` to that origin, and redeploy. A custom root domain normally keeps `ASTRO_BASE=/`; see [Domains and Base Paths](/deploy/domains-and-base).
+Set your production domain in `_config.yml` (Vercel deployments almost always serve from the root path `/`):
 
-If a build fails, inspect the Vercel build log, Node/pnpm versions, and validation errors from `_config.yml`. If assets 404, inspect `ASTRO_BASE` and the generated URLs. Vercel's [Astro guide](https://vercel.com/docs/frameworks/frontend/astro) and [Astro deployment guide](https://docs.astro.build/en/guides/deploy/vercel/) are the official sources for platform details.
+```yaml
+site:
+  url: https://blog.example.com
+  base: /
+```
+
+Alternatively, keep a generic `_config.yml` and configure **Environment Variables** in the Vercel Project Settings dashboard (**Settings → Environment Variables**):
+
+| Variable | Production Value | Notes |
+| --- | --- | --- |
+| `ASTRO_SITE` | `https://blog.example.com` | Overrides `site.url` at build time (origin only, no trailing path) |
+| `ASTRO_BASE` | `/` | Overrides `site.base` |
+
+## 2. Import the Repository in Vercel
+
+1. Sign in to Vercel, click **Add New… → Project**, and import your GitHub, GitLab, or Bitbucket repository.
+2. Verify the **Build and Output Settings**:
+   - **Framework Preset**: `Astro`
+   - **Install Command**: `pnpm install --frozen-lockfile`
+   - **Build Command**: `pnpm build` *(Important: use `pnpm build`, not bare `astro build`, so KaTeX CSS/fonts, Pagefind search indexes, and license inventories are generated!)*
+   - **Output Directory**: `dist`
+3. Under **Settings → General → Node.js Version**, select **`22.x`**.
+4. Ensure `package.json` retains `"packageManager": "pnpm@11.19.0"`—Vercel enables Corepack automatically and uses the exact pinned pnpm version.
+
+## 3. Custom Domains & Preview Branches
+
+- Attach your custom domain under **Settings → Domains**. Once DNS propagation finishes, trigger a fresh **Redeploy** if you updated `ASTRO_SITE` or `site.url` after the initial `.vercel.app` build, ensuring `/sitemap.xml`, `/rss.xml`, `/llms.txt`, and OpenGraph image URLs point to your custom domain rather than `*.vercel.app`.
+- **Preview Deployments Warning**: If you use `comments.provider: giscus` with `mapping: url`, preview URLs (`*-git-branch-*.vercel.app`) have a different hostname than production. Prefer `mapping: pathname` or `mapping: specific` (`term: "{legacyUid}"`) so preview checks do not fragment Discussions by hostname.
+
+## 4. Custom Headers & Trailing Slashes (`vercel.json`)
+
+Aurora emits directory routes (`dist/post/<slug>/index.html`) plus explicit `.html` and `.htm` compatibility redirect files (`dist/post/<slug>.html`). Vercel's default static routing serves both cleanly without extra configuration. If you want long-lived immutable caching for hashed bundles and Pagefind WASM chunks, you may optionally add a root `vercel.json`:
+
+```json
+{
+  "headers": [
+    {
+      "source": "/_astro/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ]
+}
+```
+
+## Post-Deployment Verification
+
+After the first production build succeeds:
+- Visit `/`, `/cn/`, and `/search/` (test `Cmd/Ctrl + K` to confirm `dist/pagefind/` was indexed).
+- Check `https://blog.example.com/robots.txt` and `https://blog.example.com/sitemap.xml` to confirm canonical origins match your custom domain.
+- See [Domains, Base & CN Mode](/deploy/domains-and-base) if you mount Aurora behind a reverse-proxy subpath on another Vercel project.

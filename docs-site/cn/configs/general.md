@@ -1,138 +1,131 @@
-# 基础配置
+# 基础配置与完整 Schema 清单
 
-仓库根目录的 `_config.yml` 是日常 Aurora 设置的唯一用户入口。构建时会解析 YAML、规范化明确支持的 Aurora 2 别名、用 Zod 校验规范配置、补默认值，最后应用环境变量覆盖。优先级为**环境变量覆盖 > `_config.yml` > Aurora 默认值**。缺少文件时使用默认值；YAML 错误、未知规范字段或非法值会显示字段路径并停止构建。组件只读取规范化后的配置，不会在浏览器解析 YAML。
+仓库根目录下的 `_config.yml` 是 Aurora 3.0 的唯一常规配置文件，所有字段均在构建期通过 `AuroraConfigSchema`（定义于 `src/lib/config-schema/`）执行严格静态类型与边界校验。
+
+- **全部字段均为可选**：省略任意配置节或子字段时，自动套用下方表格列出的 Schema 默认值。
+- **严格未知键拦截（`.strict()`）**：所有标准配置节均拒绝未定义的未知键；一旦出现拼写错误，构建会立即报错并指明字段路径（例如 `site.unknown_key`），绝不静默吞掉配置。
+- **配置生效优先级**：**构建期环境变量覆盖 > `_config.yml` > Schema 默认值**。
+
+---
+
+## 全部 21 个顶级配置节总览索引
+
+| 顶级键名 | 职责概要 | 详细参考章节 |
+| --- | --- | --- |
+| `site` | 站点标题、副标题、作者、简介、头像/Logo、默认语言、多语言总开关、IANA 时区、建站日期、正式源站域名与 Base 子路径 | [本页下方（`site`）](#站点身份与地址配置-site) |
+| `site_meta` | 静态资源交付策略（默认公共 CDN `cdn: en` vs 严格同源零外连 `cdn: cn`） | [站点元数据与 SEO](/cn/configs/site-meta) |
+| `i18n` | 固定英文默认根路由（`default_locale: en`）与启用语种列表（`en`、`zh-CN`、`zh-TW`） | [本页下方（`i18n`）](#国际化配置-i18n) 与[路由](/cn/configs/routing) |
+| `theme` | 首页精选卡片模式、默认亮/暗外观、平滑视图过渡（View Transitions）、头像轮廓与三色极光渐变 | [主题与外观](/cn/configs/theme) |
+| `menu` | 7 个内置一级页面开关（`home`、`tags`、`categories`、`archives`、`about`、`links`、`moments`）与 `custom` 自定义下拉菜单 | [导航菜单与页脚链接](/cn/configs/menu) |
+| `socials` | 最多 32 条外部社交主页链接（内置 18 款矢量图标） | [社交链接](/cn/configs/social) |
+| `authors` | 可选多作者专栏档案字典（自动生成 `/authors/<slug>/` 作者聚合页） | [内容页面与多作者](/cn/configs/page) |
+| `article` | 相关文章推荐、文章时效提醒、底部多功能分享栏（Markdown 导出 / AI 总结 / 矢量二维码）、超长代码自动折叠阈值与 Zen 专注模式 | [文章与阅读体验](/cn/configs/post) |
+| `sponsor` | 文章底部多渠道打赏赞赏弹窗（收款码图片与赞助外链按钮） | [文章与阅读体验](/cn/configs/post#文章打赏与赞赏面板-sponsor) |
+| `analytics` | 尊重 DNT/GPC 隐私信号的 Umami、Plausible 与 Cloudflare Web Analytics 统计接入 | [评论、统计与资源注入](/cn/configs/integrations) |
+| `moments` | 最多 500 条短动态 / 说说记录（渲染于 `/moments/` 页面） | [内容页面与多作者](/cn/configs/page#动态与说说微博客-moments) |
+| `comments` | 评论服务商选择（`none`、`giscus`、`waline`、`twikoo`、`valine`）、侧栏最新评论与各服务商客户端参数 | [评论、统计与资源注入](/cn/configs/integrations#评论系统配置-comments) |
+| `dia` | 左下角伴读看板娘：DeepSeek-chan 大肥鱼（`whale` Live2D + 流式 AI 伴读抽屉）或经典极光球（`classic`） | [Dia 与 DeepSeek-chan](/cn/configs/dia) |
+| `footer` | 页脚主题版本号、头像开关、手动静态统计展示文本以及 ICP / 公安联网备案号 | [本页下方（`footer`）](#页脚与备案配置-footer) |
+| `footer_links` | 最多 8 列自定义多列页脚导航链接组 | [导航菜单与页脚链接](/cn/configs/menu#多列页脚自定义链接-footer-links) |
+| `copy_protection` | 复制正文满 24 字符时自动追加的三语作者、原文链接与版权协议尾注 | [文章与阅读体验](/cn/configs/post#正文复制版权尾注-copy-protection) |
+| `busuanzi` | 可选不蒜子实时全站 PV/UV 与单篇阅读计数（`cn` 模式下自动禁用） | [评论、统计与资源注入](/cn/configs/integrations#不蒜子实时访客计数-busuanzi) |
+| `shiki` | 构建期暗色模式代码高亮主题（内置 8 款经典主题） | [Markdown 与 Shiki](/cn/configs/markdown) |
+| `injects` | 最多 10 个本地 `/...` 样式表（`head_css`）与 10 个 `defer` 脚本（`scripts`）注入 | [评论、统计与资源注入](/cn/configs/integrations#自定义同源样式与脚本注入-injects) |
+| `links` | 最多 200 张分组友情链接卡片（渲染于 `/links/` 页面） | [内容页面与多作者](/cn/configs/page#友情链接卡片数据-links) |
+| `seo` | 全站默认关键词、自动 `1200×630` SVG OpenGraph 分享卡片（`auto_og_image`）以及 `/llms.txt` + `/llms-full.txt` 语料输出（`llms_txt`） | [站点元数据与 SEO](/cn/configs/site-meta#seo-与-ai-语料发现配置-seo) |
+
+---
+
+## 站点身份与地址配置（`site`）
 
 ```yaml
 site:
-  title: 我的 Aurora 博客
-  subtitle: 个人博客
-  author: 你的名字
-  description: 静态优先的多语言博客。
+  title: My Aurora Blog
+  subtitle: A personal blog powered by Aurora
+  author: Your Name
+  description: A static-first multilingual blog.
   avatar: /images/avatar.png
   logo: /favicon.svg
-  language: zh-CN # en | zh-CN；路由仍固定为英文和简体中文
-  started_date: '' # 可选 YYYY-MM-DD
-  url: https://example.com # 仅 origin，不含路径、查询或片段
-  base: / # 也可为 /aurora/、/blog/theme/ 等
-site_meta:
-  cdn: en # en | cn；静态资源交付，与语言独立
-theme:
-  feature: true
-  dark_mode: true
-  profile_shape: diamond # circle | diamond | rounded
-  gradient: { color_1: '#24c6dc', color_2: '#5433ff', color_3: '#ff0099' }
-menu: { home: true, tags: true, categories: true, archives: true, about: true, links: false }
-socials:
-  - { label: GitHub, href: https://github.com/you, icon: github }
+  language: en
+  multi_language: true
+  timezone: Asia/Shanghai
+  started_date: '2025-01-01'
+  url: https://example.com
+  base: /
 ```
 
-## 配置范围
+| 字段路径 | 类型 | Schema 默认值 | 取值范围、校验约束与注意事项 |
+| --- | --- | --- | --- |
+| `site.title` | `string` | `'My Aurora Blog'` | 去首尾空格后非空，`1..120` 字符。环境变量覆盖：`PUBLIC_AURORA_TITLE`。 |
+| `site.subtitle` | `string` | `''` | 去首尾空格后 `0..240` 字符。显示在顶部栏作者名下方（留空时回退显示 `'AURORA 3.0'`）。环境变量覆盖：`PUBLIC_AURORA_SUBTITLE`。 |
+| `site.author` | `string` | `'Author'` | 去首尾空格后非空，`1..120` 字符。全站默认作者名、侧栏个人名片与页脚版权署名。环境变量覆盖：`PUBLIC_AURORA_AUTHOR`。 |
+| `site.description` | `string` | `''` | 去首尾空格后 `0..500` 字符。用作全站默认 `<meta name="description">`、OpenGraph 摘要、侧栏简介、RSS 描述与 `llms.txt` 导语。环境变量覆盖：`PUBLIC_AURORA_DESCRIPTION`。 |
+| `site.avatar` | `assetReference` | `''` | 空字符串、`public/` 下的 `/...` 路径或 `http(s)://` URL。在 `site_meta.cdn: cn` 模式下须为本地 `/...` 路径或与 `site.url` 完全同源。环境变量覆盖：`PUBLIC_AURORA_AVATAR`。 |
+| `site.logo` | `assetReference` | `'/favicon.svg'` | 浏览器 `<link rel="icon">`、顶部导航 Logo 及默认回退头像；同样受 `cn` 同源规则约束。环境变量覆盖：`PUBLIC_AURORA_LOGO`。 |
+| `site.language` | `'en' \| 'zh-CN' \| 'zh-TW'` | `'en'` | 组件默认回退语言；旧版写法（如 `cn`、`zh`、`tw`）会自动规范化。环境变量覆盖：`PUBLIC_AURORA_LOCALE`。 |
+| `site.multi_language` | `boolean` | `true` | 兼容旧版别名 `multiLanguage`。设为 `false` 时隐藏语言切换器并仅生成默认 `'en'` 无前缀路由。 |
+| `site.timezone` | `string`（IANA 时区） | `'UTC'` | `1..80` 字符，通过 `Intl.DateTimeFormat` 严格校验（如 `Asia/Shanghai`、`America/New_York`）。决定归档年份划分、52 周贡献热力图日期分桶、文章展示日期与 `llms-full.txt` 日期格式化。 |
+| `site.started_date` | `configDate`（`YYYY-MM-DD` 或 `''`） | `''` | 兼容旧版别名 `startedDate`。必须为真实存在的日历日期（如 `'2024-02-30'` 会报错拦截），用于计算页脚运行天数与版权起始年份，YAML 中请加引号。环境变量覆盖：`PUBLIC_AURORA_STARTED_DATE`。 |
+| `site.url` | `siteUrl` | `'https://example.com'` | 仅含协议与域名的源站地址（`pathname === '/'`，不含子路径、查询串、`#` 或用户名密码）。环境变量覆盖：`ASTRO_SITE`。 |
+| `site.base` | `basePath` | `'/'` | `'/'` 或首尾均带 `/` 的安全子路径（如 `'/blog/'`，禁止 `//`、`?`、`#`、空格、`\`、`.` 或 `..`）。环境变量覆盖：`ASTRO_BASE`。 |
 
-| 区块 | 用途与校验 |
+---
+
+## 国际化配置（`i18n`）
+
+```yaml
+i18n:
+  default_locale: en
+  locales: [en, zh-CN] # 可选启用繁体中文：[en, zh-CN, zh-TW]
+```
+
+| 字段路径 | 类型 | Schema 默认值 | 取值范围、校验约束与注意事项 |
+| --- | --- | --- | --- |
+| `i18n.default_locale` | 字面量 `'en'` | `'en'` | 固定为 `'en'`，确保根路径无前缀路由长期稳定。 |
+| `i18n.locales` | `Array<'en' \| 'zh-CN' \| 'zh-TW'>` | `['en', 'zh-CN']` | `1..3` 个不重复语种，**必须包含 `'en'`**。加入 `'zh-CN'` 生成 `/cn/...` 与 `/cn/rss.xml`；加入 `'zh-TW'` 生成 `/tw/...` 与 `/tw/rss.xml`。 |
+
+---
+
+## 页脚与备案配置（`footer`）
+
+```yaml
+footer:
+  show_version: true
+  show_avatar: true
+  statistics:
+    page_views: ''
+    unique_visitors: ''
+  beian:
+    number: ''
+    link: ''
+    police_number: ''
+    police_link: ''
+```
+
+| 字段路径 | 类型 | Schema 默认值 | 取值范围、校验约束与注意事项 |
+| --- | --- | --- | --- |
+| `footer.show_version` | `boolean` | `true` | 是否在页脚 `Themed by Aurora` 旁显示当前主题版本号（如 `v3.0.1`）。 |
+| `footer.show_avatar` | `boolean` | `true` | 是否在页脚右侧展示与侧栏一致的形状头像（未配置 `site.avatar` 时显示 `✦` 极光徽记）。 |
+| `footer.statistics.page_views` | `string` | `''` | 手动填写的静态总访问量展示文本（`0..40` 字符，未启用 `busuanzi` 时按原样展示）。环境变量覆盖：`PUBLIC_AURORA_PAGE_VIEWS`。 |
+| `footer.statistics.unique_visitors` | `string` | `''` | 手动填写的静态访客数展示文本（`0..40` 字符）。环境变量覆盖：`PUBLIC_AURORA_UNIQUE_VISITORS`。 |
+| `footer.beian.number` | `string` | `''` | ICP 备案号（`0..100` 字符）；旧版 `site.beian.number` 会自动迁移至此。环境变量覆盖：`PUBLIC_AURORA_BEIAN_NUMBER`。 |
+| `footer.beian.link` | `httpUrl \| ''` | `''` | ICP 备案跳转链接（如 `https://beian.miit.gov.cn/`）。环境变量覆盖：`PUBLIC_AURORA_BEIAN_LINK`。 |
+| `footer.beian.police_number` | `string` | `''` | 公安联网备案号（`0..120` 字符）；旧版 `site.police_beian` / `police_beian` 自动迁移至此。环境变量覆盖：`PUBLIC_AURORA_POLICE_BEIAN_NUMBER`。 |
+| `footer.beian.police_link` | `httpUrl \| ''` | `''` | 公安联网备案查询绝对 `http(s)://` 链接。环境变量覆盖：`PUBLIC_AURORA_POLICE_BEIAN_LINK`。 |
+
+---
+
+## 通用基础校验类型（Primitives）速查
+
+在各篇「配置参考」文档的字段表中，通用的底层 Zod 类型定义如下（源自 `src/lib/config-schema/primitives.ts`）：
+
+| 基础类型名称 | 精确合法格式 |
 | --- | --- |
-| `site` | 标题、副标题、作者、描述、头像/Logo、显示语言、真实 `YYYY-MM-DD`、仅 origin 的 HTTP(S) URL、安全 base 路径。 |
-| `site_meta` | `cdn: en`（默认）或 `cn`；构建期静态资源交付模式，不提供环境变量覆盖。 |
-| `i18n` | 固定英文默认语言和 `[en, zh-CN]`；不是任意语言插件接口。 |
-| `theme` | 精选逻辑、初始明暗主题、头像形状、三个十六进制渐变色。 |
-| `menu` | 六个内置路由的布尔开关；菜单标签和路由结构固定并本地化。 |
-| `socials` | 最多 32 个安全 HTTP(S)、`mailto:` 或 `tel:` 链接；图标为 `github` 或 `link`。 |
-| `comments` | `provider` 和已测试的 provider 字段；见[集成](/cn/configs/integrations)。不接受客户端 secret 字段。 |
-| `dia` | 启用开关、`auto`/英文/中文 locale、最多 20 条短提示。 |
-| `footer` | 版本/头像显示、仅用于展示的手动统计字符串、可选备案链接；不代表存在统计后端。 |
-| `links` | 最多 200 条校验过的友链：名称、URL、头像、描述、分类和颜色。 |
-| `seo` | 最多 40 个站点关键词；文章 frontmatter 关键词优先。 |
-
-规范配置区块为严格模式，未知字段会报错，避免拼写错误被忽略。YAML 布尔值请写 `true`/`false`，日期写带引号的 ISO 字符串，颜色使用十六进制。除社交链接允许 `mailto:`/`tel:` 外，URL 必须为绝对 HTTP(S)。静态配置不得保存秘密：传给浏览器的任何值都是公开的。
-
-### 环境变量覆盖
-
-`ASTRO_SITE` 和 `ASTRO_BASE` 分别覆盖 `site.url`、`site.base`。为部署/CI 兼容保留的可选 `PUBLIC_AURORA_*`、`PUBLIC_COMMENT_PROVIDER` 和 provider `PUBLIC_*` 也是构建期公开覆盖；留空即可使用 YAML。`PUBLIC_AURORA_DIA` 必须是明确布尔字符串。`ASTRO_DEMO_BUILD`、`ASTRO_CONFIG_FILE` 和 `ASTRO_PREFLIGHT_TESTS` 是构建/测试控制，不是日常主题设置。完整列表见 `.env.example`。
-
-GFM、KaTeX 数学公式和 Shiki 是始终启用的构建能力，不提供无效开关。Demo 身份与内容由独立 Demo 构建选择，不会继承生产用户配置。
-
-## `_config.yml` 完整字段参考
-
-以下所有区块和字段均可省略，省略时使用默认值。当前配置对象采用严格校验：未知字段会导致构建失败。表格列出 YAML 键、类型及默认值。HTTP(S) URL 不能包含用户名或密码；`site.url` 不能带路径、查询参数或片段。空服务商标识只是占位值，并不能完成部署。
-
-### 站点、语言、主题和菜单
-
-| 键 | 类型；默认值 | 用途与限制 |
-| --- | --- | --- |
-| `site.title` | 非空字符串；`My Aurora Blog` | 站点名，最多 120 字符。 |
-| `site.subtitle` | 字符串；`''` | 副标题，最多 240 字符。 |
-| `site.author` | 非空字符串；`Author` | 作者，最多 120 字符。 |
-| `site.description` | 字符串；`''` | 站点描述，最多 500 字符。 |
-| `site.avatar` | 资源路径/URL 或 `''`；`''` | 头像；使用 `/` 开头路径或绝对 HTTP(S) URL。 |
-| `site.logo` | 资源路径/URL 或 `''`；`/favicon.svg` | Logo/图标。 |
-| `site.language` | `en` 或 `zh-CN`；`en` | 组件回退语言；不会改变固定的英文根路由。 |
-| `site.started_date` | 真实 `YYYY-MM-DD` 或 `''`；`''` | 页脚运行天数起点；YAML 中加引号。 |
-| `site.url` | 仅源站 HTTP(S) URL；`https://example.com` | 生产站规范源站，不能有路径。 |
-| `site.base` | 路径；`/` | 根路径或 `/blog/` 等首尾有斜杠的安全路径；不允许查询、片段、空格、重复斜杠和点路径段。 |
-| `i18n.default_locale` | `en`；`en` | 固定默认路由语言。 |
-| `i18n.locales` | `[en, zh-CN]`；相同 | 固定语言组合及顺序。 |
-| `theme.feature` | 布尔；`true` | 首页文章选择模式。 |
-| `theme.dark_mode` | 布尔；`true` | 初始外观；访客选择可覆盖。 |
-| `theme.profile_shape` | `circle`、`diamond`、`rounded`；`diamond` | 头像形状。 |
-| `theme.gradient.color_1`、`color_2`、`color_3` | 十六进制颜色；`#24c6dc`、`#5433ff`、`#ff0099` | 渐变色；`#` 颜色需要加引号。 |
-| `menu.home`、`tags`、`categories`、`archives`、`about` | 布尔；均为 `true` | 内置菜单项开关。 |
-| `menu.links` | 布尔；`false` | 友链菜单开关；先填写 `links`。 |
-
-### 社交链接、友链、Dia、页脚与 SEO
-
-| 键 | 类型；默认值 | 用途与限制 |
-| --- | --- | --- |
-| `socials` | 列表；`[]` | 最多 32 项。 |
-| `socials[].label` | 必填非空字符串 | 显示名，最多 40 字符。 |
-| `socials[].href` | 必填 URL | 仅 HTTP(S)、`mailto:` 或 `tel:`。 |
-| `socials[].icon` | `github` 或 `link`；`link` | 内置图标。 |
-| `links` | 列表；`[]` | 最多 200 张友链卡片。 |
-| `links[].name` | 必填非空字符串 | 最多 100 字符。 |
-| `links[].url` | 必填 HTTP(S) URL | 跳转目标。 |
-| `links[].avatar` | 资源路径/URL 或 `''`；`''` | 卡片图片。 |
-| `links[].description` | 字符串；`''` | 最多 500 字符。 |
-| `links[].category` | 非空字符串；`Friends` | 最多 80 字符。 |
-| `links[].color` | 十六进制颜色；`#5433ff` | 卡片强调色。 |
-| `dia.enabled` | 布尔；`false` | 启用 Dia。 |
-| `dia.locale` | `auto`、`en`、`zh-CN`；`auto` | Dia 语言。 |
-| `dia.tips` | 字符串列表；`[]` | 最多 20 条非空提示，每条最多 240 字符。 |
-| `footer.show_version`、`show_avatar` | 布尔；均为 `true` | 页脚可见性。 |
-| `footer.statistics.page_views`、`unique_visitors` | 字符串；`''` | 手工显示值，最多 40 字符；没有统计后端。 |
-| `footer.beian.number`、`link` | 字符串；`''` | 备案号（100 字符）及可选 HTTP(S) 链接。 |
-| `footer.beian.police_number`、`police_link` | 字符串；`''` | 公安备案号（120 字符）及可选 HTTP(S) 链接。 |
-| `seo.keywords` | 字符串列表；`[]` | 最多 40 个关键词，每个 1–80 字符。 |
-
-### 评论
-
-`comments.provider` 只选一个：`none`（默认）、`giscus`、`waline`、`twikoo`、`valine`。所选服务必须另行部署；操作见[评论系统](/cn/comments/)。
-
-| 键 | 类型；默认值 | 用途与限制 |
-| --- | --- | --- |
-| `comments.recent_comments.enabled` | 布尔；`true` | 仅 Waline/Twikoo 的侧栏最新评论开关。 |
-| `comments.recent_comments.count` | 整数 1–20；`5` | 显示数量上限。 |
-| `comments.giscus.repo`、`repo_id`、`category`、`category_id` | 字符串；`''` | 公开 GitHub 标识。选用 giscus 时 repo 和 repo ID 必填；除 `number` 映射外，category ID 必填。 |
-| `comments.giscus.mapping` | `pathname`、`url`、`title`、`og:title`、`specific`、`number`；`pathname` | Discussion 映射方式。 |
-| `comments.giscus.term` | 最多 500 字符；`''` | `specific` 时必填；`number` 时为正整数 Discussion 编号。`{legacyUid}` 仅在 `specific` 下按页面展开。 |
-| `comments.giscus.strict`、`reactions_enabled`、`emit_metadata` | 布尔；`false`、`true`、`false` | 匹配、表情反应、元数据。 |
-| `comments.giscus.input_position` | `top` 或 `bottom`；`bottom` | 输入框位置。 |
-| `comments.giscus.theme` | `auto`、`light`、`dark`、`dark_dimmed`；`auto` | iframe 主题。 |
-| `comments.giscus.lang` | `auto`、`en`、`zh-CN`；`auto` | iframe 语言。 |
-| `comments.giscus.loading` | `eager` 或 `lazy`；`eager` | Aurora 评论区域进入视口后的 iframe 加载方式。 |
-| `comments.waline.server_url` | HTTP(S) URL 或 `''`；`''` | 公开 Waline 服务端地址。 |
-| `comments.waline.language` | `auto`、`en`、`zh-CN`；`auto` | 客户端语言。 |
-| `comments.waline.reaction` | 布尔；`false` | EN 模式的反应按钮；CN 模式设置为 `true` 时给出警告并禁用，因为默认图片来自外部。 |
-| `comments.waline.login` | `enable`、`disable`、`force`；`disable` | 登录策略。 |
-| `comments.waline.meta`、`required_meta` | `nick`、`mail`、`link` 列表；`[nick, mail]`、`[nick]` | 表单字段，各最多 3 项。 |
-| `comments.waline.comment_sorting` | `latest`、`oldest`、`hottest`；`latest` | 排序。 |
-| `comments.waline.word_limit` | 整数 0–10000；`0` | 评论字数设置。 |
-| `comments.waline.page_size` | 整数 1–100；`10` | 每页评论数。 |
-| `comments.twikoo.env_id` | 最多 500 字符；`''` | CloudBase 环境 ID 或自托管 HTTP(S) 端点。 |
-| `comments.twikoo.region` | 最多 80 字符；`''` | 可选 CloudBase 区域。 |
-| `comments.twikoo.language` | `auto`、`en`、`zh-CN`；`auto` | 客户端语言。 |
-| `comments.valine.app_id`、`app_key` | 最多 256 字符；`''` | 公开 LeanCloud 客户端标识；不要使用 Master Key。 |
-| `comments.valine.avatar` | `mp`、`identicon`、`monsterid`、`wavatar`、`retro`、`robohash`、`blank`、`mm`；`mp` | 头像样式。 |
-| `comments.valine.placeholder` | 最多 500 字符；`Leave your thoughts behind~` | 输入提示。 |
-| `comments.valine.visitor`、`avatar_force` | 布尔；均为 `false` | 访客计数及头像行为。 |
-| `comments.valine.language` | `auto`、`en`、`zh-CN`；`auto` | 客户端语言。 |
-| `comments.valine.meta`、`required_fields` | `nick`、`mail`、`link` 列表；`[nick, mail]`、`[nick]` | 表单字段，各最多 3 项。 |
-
-`PUBLIC_*` 覆盖值和 `_config.yml` 都是公开的构建输入。数据库 URL、密码、PAT、OAuth 密钥和服务商管理凭据必须放在相应服务端，不能放进此文件。
+| `httpUrl` | 去首尾空格的绝对 `http://` 或 `https://` URL，禁止内嵌 `username` 或 `password`。 |
+| `localAssetPath` | 以 `/` 开头且不以 `//` 开头的安全站内路径，不含 `\`、控制字符、`.` 或 `..` 路径段。 |
+| `assetReference` | 空字符串 `''`、`localAssetPath`（如 `/images/foo.png`）或 `httpUrl`。启用 `site_meta.cdn: cn` 时，非空值必须为站内 `/...` 路径或与 `site.url` 完全同源。 |
+| `safeExternalHref` | `httpUrl`、`mailto:...` 或 `tel:...`。 |
+| `safeNavigationHref` | `localAssetPath`（如 `/about/`）、`httpUrl`、`mailto:...` 或 `tel:...`。 |
+| `color` | 匹配 `^#[\da-f]{3,4}(?:[\da-f]{2}){0,2}$` 的十六进制颜色（支持 `#RGB`、`#RGBA`、`#RRGGBB`、`#RRGGBBAA`），**在 YAML 中务必加引号**。 |
+| `localizedLabel` | 非空字符串（`1..60` 字符），或严格对象 `{ en: string(1..60), 'zh-CN'?: string(0..60), 'zh-TW'?: string(0..60) }`。 |
+| `configDate` | 空字符串 `''` 或经 UTC 日历真实性核验的 `YYYY-MM-DD` 日期字符串。 |

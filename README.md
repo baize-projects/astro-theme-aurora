@@ -4,7 +4,7 @@
   </a>
   <br/>
   <h1>🏳️‍🌈 <b>Aurora 3.0</b> 🏳️‍🌈</h1>
-  <strong>Futuristic auroral theme powered by Astro</strong>
+  <strong>Futuristic static-first auroral blog theme powered by Astro 5 &amp; Vue 3 Islands</strong>
 </div>
 
 <br/>
@@ -21,17 +21,18 @@
 
 <div align="center">
 
-**[Preview](https://yanpuzhen.github.io/astro-theme-aurora/demo/)** |
-**[Change Log](./CHANGELOG.md)** |
-**[Document](https://yanpuzhen.github.io/astro-theme-aurora/)**
+**English** | **[简体中文](./README.zh-CN.md)**
 
-**[预览](https://yanpuzhen.github.io/astro-theme-aurora/demo/)** |
-**[更新日志](./CHANGELOG.md)** |
-**[使用文档](https://yanpuzhen.github.io/astro-theme-aurora/cn/)**
+**[Live Demo](https://yanpuzhen.github.io/astro-theme-aurora/demo/)** |
+**[Documentation](https://yanpuzhen.github.io/astro-theme-aurora/)** |
+**[中文文档](https://yanpuzhen.github.io/astro-theme-aurora/cn/)** |
+**[Changelog](./CHANGELOG.md)**
 
 </div>
 
-Aurora 3.0 is a static-first Astro theme for expressive publishing. It keeps Aurora's gradient-led visual identity while moving content, routing, metadata, and search into a build-time pipeline. Vue is used only for focused interactions.
+---
+
+Aurora 3.0 is a static-first Astro 5 theme crafted for expressive technical and personal publishing. It preserves Aurora's signature gradient-led visual identity while moving content collections, taxonomy routing, KaTeX math, Shiki dual-theme code blocks, vector OpenGraph cards, and Pagefind full-text search into a deterministic build-time pipeline. Vue 3 islands hydrate only where focused interaction adds value.
 
 ![Home Page](./previews/home-page.png)
 
@@ -41,93 +42,76 @@ Aurora 3.0 is a static-first Astro theme for expressive publishing. It keeps Aur
 
 ![Mobile](./previews/mobile.png)
 
-## 🏳️‍🌈 What's in Aurora?
+## ✨ Highlights
 
-Aurora 3.0 is the Astro implementation of Aurora. The original Aurora project was created by TriDiamond / Benny Guo; this repository is the current 3.0 implementation.
+- **Static-First Astro 5 Rendering**: Posts, standalone pages, hierarchical categories, tags, archives, 52-week contribution heatmaps, and multi-author profiles compile to pure HTML—readable even with JavaScript disabled.
+- **Rich Technical Markdown Pipeline**:
+  - **Shiki Dual-Theme Code Blocks**: 8 bundled dark palettes paired with `github-light`, `title="..."`, `line-numbers`, `{1,4-6}` line ranges, `[!code ++/--/focus/warning/error]` directives, smart auto-collapse (`collapse_lines`), and `:::code-group` tabs.
+  - **Build-Time KaTeX & Hybrid Mermaid**: Zero-JS LaTeX typesetting (on-demand local CSS) and zero-dependency build-time SVG rendering for `flowchart` / `sequenceDiagram` (plus Mermaid v11 client upgrade in `en` mode).
+  - **Containers, GFM Alerts & Media**: `:::tip` / `warning` / `danger` / `details`, 5-color GitHub Alerts (`> [!NOTE]` … `> [!CAUTION]`), click-to-load `:::youtube` / `:::bilibili` / `:::codepen` embeds, hover footnote popovers, `.media-gallery`, and zoomable SVG/image Lightbox.
+- **DeepSeek-chan (`dia`) & Immersive Reading**:
+  - **Live2D Companion & AI Reading Drawer**: Choose between `mascot: whale` (DeepSeek-chan Cubism 4 Live2D stage, 9 expressions, rice-feeding counter, and page-context streaming OpenAI-compatible SSE Q&A with collapsible reasoning) or `mascot: classic` (Aurora floating orb).
+  - **Zen Mode & Developer Share Bar**: Focus reading toggle (`Alt + Z`), one-click **Copy Markdown**, **AI Summary** prompts & launchers (ChatGPT / Claude / Perplexity), zero-dependency offline SVG QR codes, multi-part `series` navigation, outdated notices, related posts, prose copy attribution, and multi-tab Sponsor popovers.
+- **Multilingual & Local WASM Search**: Built-in `en` (`/`), `zh-CN` (`/cn/`), and `zh-TW` (`/tw/`) routes with `translationKey` pairing, verified `hreflang` alternates, and locale-isolated **Pagefind** search (`Cmd/Ctrl + K` & `/search/`).
+- **SEO, Feeds, Auto SVG OG Cards & `llms.txt`**: Automatic `/rss.xml` (per active locale), `/sitemap.xml`, `/robots.txt`, dynamic `1200×630` `/og/<slug>.svg` social preview cards, `/llms.txt`, and `/llms-full.txt` AI citation corpus.
+- **Comments, Subpaths & Strict CN Same-Origin Mode**:
+  - First-class **giscus**, **Waline**, and **Twikoo** integrations (plus legacy **Valine** compatibility and sidebar Recent Comments for Waline/Twikoo).
+  - Clean `site.base` subdirectory support, automatic `.html` / `.htm` / `index.htm` legacy redirects, and strict **`site_meta.cdn: cn`** zero-external-origin bundling (self-hosting Waline, Twikoo, Prism, OwO, and Cap WASM locally in `dist/`).
 
-### ⭐️ Features
+## 🚀 Quick Start
 
-- Static Astro rendering - _Posts and pages are emitted as HTML at build time._
-- Content Collections - _Typed frontmatter normalization accepts the audited Aurora 2.x shapes._
-- Pagefind search - _Build-time local search supports the generated English and Chinese pages._
-- Bilingual content - _Static labels and content can use English or `zh-CN`._
-- Responsive design - _Home, articles, taxonomies, archives, search, and mobile navigation adapt to small screens._
-- Light and dark appearance - _Theme choice persists locally and does not gate content readability._
-- Tags, categories, and archives - _Static taxonomy pages and pagination are generated from public posts._
-- RSS, sitemap, robots, SEO, and JSON-LD - _Generated from the validated site configuration and deployment base._
-- Optional comments - _giscus, Waline, and Twikoo first-class integrations, Valine legacy runtime, and deterministic Demo recent-comment fixtures._
-- Build-time Markdown math - _GFM is provided by `remark-gfm`; inline/display equations are rendered by KaTeX._
-- Lightbox, code copy, Dia, and mobile menu - _Interactive islands enhance ordinary static HTML._
-- Custom permalinks and legacy identity - _The route manifest preserves explicit paths, UID inputs, and compatibility aliases._
-- Nested-base deployment - _Documentation and Demo share one GitHub Pages artifact below separate base paths._
-
-### 🎨 Theme
-
-- Aurora gradients with light and dark colour systems.
-- Magazine-style card grids for featured and latest posts.
-- Timeline-style archive groups.
-- Readable static HTML when JavaScript is disabled.
-
-### 🛠 Configuration
-
-Edit the root `_config.yml` for routine theme settings. Aurora parses and validates it at build time; invalid YAML, unknown canonical keys, and invalid values fail with a useful field path. Precedence is **environment overrides > `_config.yml` > Aurora defaults**.
+Requires **Node.js `>= 22.13.0`** and **pnpm `>= 11.19.0`**:
 
 ```sh
-# Install, configure, and run locally
+git clone https://github.com/yanpuzhen/astro-theme-aurora.git my-aurora-blog
+cd my-aurora-blog
 pnpm install --frozen-lockfile
 ${EDITOR:-vi} _config.yml
 pnpm dev
+```
 
-# Deployment-only origin/base overrides (optional when configured in YAML)
+Build for production (or pass deployment origin/base overrides via environment variables):
+
+```sh
 ASTRO_SITE=https://yanpuzhen.github.io \
 ASTRO_BASE=/astro-theme-aurora/ \
 pnpm build
 ```
 
-Never put private credentials in `_config.yml` or `PUBLIC_*` variables; static build values are visible to site visitors. Gitalk runtime is removed; use giscus for GitHub Discussions after following the migration guide. See the [Getting Started guide](https://yanpuzhen.github.io/astro-theme-aurora/guide/getting-started), [configuration reference](https://yanpuzhen.github.io/astro-theme-aurora/configs/general), [Aurora 2 migration guide](https://yanpuzhen.github.io/astro-theme-aurora/upgrade/from-aurora-2), and [Internationalization guide](https://yanpuzhen.github.io/astro-theme-aurora/guide/internationalization).
+> **Security Note**: `_config.yml` and `PUBLIC_*` variables are static build inputs visible to site visitors—never store private credentials, database URLs, or OAuth client secrets in them. Gitalk's browser runtime is removed; migrate GitHub Issue comments to giscus Discussions.
 
-New user guides: [Configuration](https://yanpuzhen.github.io/astro-theme-aurora/guide/configuration), [Writing Content](https://yanpuzhen.github.io/astro-theme-aurora/guide/writing-content), [Deployment](https://yanpuzhen.github.io/astro-theme-aurora/deploy/), [Comments](https://yanpuzhen.github.io/astro-theme-aurora/comments/), [Frontmatter](https://yanpuzhen.github.io/astro-theme-aurora/reference/frontmatter), [Environment](https://yanpuzhen.github.io/astro-theme-aurora/reference/environment), [SEO and Feeds](https://yanpuzhen.github.io/astro-theme-aurora/reference/seo-feeds), and [Troubleshooting](https://yanpuzhen.github.io/astro-theme-aurora/reference/troubleshooting). 中文入口：[配置](https://yanpuzhen.github.io/astro-theme-aurora/cn/guide/configuration)、[部署](https://yanpuzhen.github.io/astro-theme-aurora/cn/deploy/)、[评论](https://yanpuzhen.github.io/astro-theme-aurora/cn/comments/)。
+## 📚 Documentation
 
-Create posts in `src/content/posts/` and pages in `src/content/pages/`. The Demo publishes English and Chinese RSS at `/astro-theme-aurora/demo/rss.xml` and `/astro-theme-aurora/demo/cn/rss.xml`; its sitemap and robots file are also under the `/demo/` base.
+Full bilingual guides and schema tables are published on the official documentation site:
 
-### 🚫 Current architecture boundaries
+- **Getting Started & Configuration**: [Getting Started](https://yanpuzhen.github.io/astro-theme-aurora/guide/getting-started) · [Configuration Guide](https://yanpuzhen.github.io/astro-theme-aurora/guide/configuration) · [Full `_config.yml` Schema](https://yanpuzhen.github.io/astro-theme-aurora/configs/general)
+- **Writing & Features**: [Writing Posts & Pages](https://yanpuzhen.github.io/astro-theme-aurora/guide/writing-content) · [Markdown & Rich Syntax](https://yanpuzhen.github.io/astro-theme-aurora/guide/markdown-syntax) · [Interactive & Content Features](https://yanpuzhen.github.io/astro-theme-aurora/guide/features) · [Dia & DeepSeek-chan](https://yanpuzhen.github.io/astro-theme-aurora/configs/dia) · [Internationalization](https://yanpuzhen.github.io/astro-theme-aurora/guide/internationalization)
+- **Deployment & Compliance**: [Deployment Overview](https://yanpuzhen.github.io/astro-theme-aurora/deploy/) · [Domains, Base Paths & CN Mode](https://yanpuzhen.github.io/astro-theme-aurora/deploy/domains-and-base)
+- **Comments & Reference**: [Comment Systems](https://yanpuzhen.github.io/astro-theme-aurora/comments/) · [Frontmatter Reference](https://yanpuzhen.github.io/astro-theme-aurora/reference/frontmatter) · [Environment Variables](https://yanpuzhen.github.io/astro-theme-aurora/reference/environment) · [SEO, Feeds & LLMs.txt](https://yanpuzhen.github.io/astro-theme-aurora/reference/seo-feeds) · [Troubleshooting](https://yanpuzhen.github.io/astro-theme-aurora/reference/troubleshooting) · [Migrate from Aurora 2.x](https://yanpuzhen.github.io/astro-theme-aurora/upgrade/from-aurora-2)
+- **中文文档快捷入口**：[开始使用](https://yanpuzhen.github.io/astro-theme-aurora/cn/guide/getting-started) · [配置指南](https://yanpuzhen.github.io/astro-theme-aurora/cn/guide/configuration) · [Markdown 扩展语法](https://yanpuzhen.github.io/astro-theme-aurora/cn/guide/markdown-syntax) · [现代特性与内容页面](https://yanpuzhen.github.io/astro-theme-aurora/cn/guide/features) · [部署指南](https://yanpuzhen.github.io/astro-theme-aurora/cn/deploy/) · [评论系统](https://yanpuzhen.github.io/astro-theme-aurora/cn/comments/)
 
-Aurora 3.0 does not run the old Vue SPA, Vue Router, runtime article JSON API, or Hexo plugin runtime. Markdown scripts are inert/removed by default. The Demo's profile, recent comments, links, counters, and started date are clearly isolated deterministic fixtures; ordinary builds show only configured real values.
+## 🏛 Architecture Boundaries
 
-## 🍼 Feedback
+Aurora 3.0 does not run the legacy Vue SPA shell, Vue Router, `/api/articles/*.json` runtime API, or Hexo plugin hooks. Executable raw HTML (`<script>`, `<iframe>`, `<form>`, `<style>`) inside Markdown is stripped by `rehypeSecurity` at build time. All showcase data shown on `/demo/` (`Aurora Demo` profile, recent comments, friend links, moments, and footer counters) is strictly gated behind `ASTRO_DEMO_BUILD=true` so user sites publish only real configured content.
 
-- Please search the [existing issues](https://github.com/yanpuzhen/astro-theme-aurora/issues) before opening a new one.
-- Report Aurora 3.0 bugs through a [new issue](https://github.com/yanpuzhen/astro-theme-aurora/issues/new).
-- Repository discussions may be used if enabled by GitHub; they are not assumed to be available in this release.
-
-## 💬 Join the Community
-
-The original Aurora community links belong to the upstream project and are not presented as official support channels for this repository. For current Aurora 3.0 support, use the repository's [Issues](https://github.com/yanpuzhen/astro-theme-aurora/issues) and [Discussions](https://github.com/yanpuzhen/astro-theme-aurora/discussions) when enabled.
-
-## Development
+## 🛠 Theme Development & Verification
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 pnpm docs:dev
-```
 
-Before a pull request, run the source build and combined Pages checks:
-
-```sh
-pnpm test
+# Pre-release verification suite
 pnpm check
 pnpm build
-pnpm docs:build
-pnpm demo:build
-pnpm pages:build
-pnpm test:pages
+pnpm test
+pnpm docs:build && pnpm test:docs && pnpm test:readme
+pnpm pages:build && pnpm test:pages && pnpm test:browser:pages
 pnpm run test:browser
-pnpm run test:browser:pages
 ```
 
-Development is integrated on `dev`; `main` is the release-ready branch. The production Pages workflow deploys only from `main`.
+Development integrates on `dev`; `main` is the release-ready branch. For bug reports and feature requests, please search [existing Issues](https://github.com/yanpuzhen/astro-theme-aurora/issues) or open a [new Issue](https://github.com/yanpuzhen/astro-theme-aurora/issues/new).
 
-## Credits / Upstream
+## 🙏 Credits & License
 
-Aurora 3.0 preserves attribution to the original [Aurora project](https://github.com/auroral-ui/hexo-theme-aurora) and its [original documentation](https://github.com/auroral-ui/hexo-theme-aurora-docs). Their MIT license notices remain relevant to reused upstream material. This repository's current code is released under the license in [LICENSE](./LICENSE).
+Aurora 3.0 preserves attribution to the original [Aurora project](https://github.com/auroral-ui/hexo-theme-aurora) and [original documentation](https://github.com/auroral-ui/hexo-theme-aurora-docs) created by TriDiamond / Benny Guo (MIT notices preserved for reused visual/upstream material), as well as [DeepSeek-chan](https://github.com/YJackie-Li/DeepSeek-chan) for the default `whale` Live2D mascot model. Current repository code is released under [GPL-2.0-only](./LICENSE).

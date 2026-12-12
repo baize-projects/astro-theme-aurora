@@ -1,58 +1,98 @@
-# From Aurora 2.x
+# Migrating from Aurora 2.x to Aurora 3.0
 
-Aurora 3 is a static Astro implementation, not an in-place Hexo runtime upgrade. Preserve the old site and provider records until canonical URLs and comment identities have been compared.
+Aurora 3.0 re-engineers the original Hexo + Vue SPA Aurora theme (`hexo-theme-aurora` + `hexo-plugin-aurora`) onto **Astro 5 Content Collections + Focused Vue 3 Islands**. Every post, taxonomy page, feed, search index, and legacy redirect compiles to static HTML at build time—eliminating the client-side `/api/articles/*.json` runtime fetch waterfall while preserving Aurora's visual identity, Frontmatter shapes, MD5 legacy UIDs, `.html`/`.htm` permalinks, and comment thread keys.
 
-## Migrate configuration
+---
 
-Copy the concepts you use into the root `_config.yml`; routine settings no longer belong in `src/lib/config.ts`. Effective precedence is **environment overrides > `_config.yml` > Aurora defaults**. `ASTRO_SITE` and `ASTRO_BASE` are convenient deployment overrides. Missing YAML falls back to defaults; invalid canonical YAML fails the build.
+## 1. Architectural Shift at a Glance
 
-| Aurora 2 concept | Aurora 3 destination | Compatibility |
+| Subsystem | Aurora 2.x (Hexo + Vue SPA) | Aurora 3.0 (Astro 5 + Vue Islands) |
 | --- | --- | --- |
-| `site.title/author/description/avatar/language` | `site.*` | Same concept; normalized names. |
-| `site.started_date` | `site.started_date` | Same; `startedDate` alias also accepted. |
-| `site.url/root` | `site.url` + `site.base` | Split origin and deployment path. |
-| `menu` title/url objects | boolean `menu` flags | Built-in routes only; custom labels/targets are not imported. |
-| `socials` object | list of `{ label, href, icon }` | Links retained where mappable; custom HTML icons are not. |
-| root provider sections | `comments.provider` + `comments.<provider>` | Selected camelCase aliases normalize. |
-| `aurora_bot` | `dia` | Renamed with a warning. |
-| `site.beian` / `police_beian` | `footer.beian` | Moved with a warning. |
-| `site_meta.description`, `keywords`, `author`, `favicon` | `site` / `seo` | Supported legacy metadata maps with a warning. |
-| `site_meta.cdn` | `site_meta.cdn` | `en` / `cn` retained; CN now self-hosts Aurora-managed static runtime assets. |
-| `busuanzi` | none | No analytics backend is included. |
-| `authors`, `copy_protection`, `injects`, `footer_links`, legacy Shiki options | none | Not supported; warnings explain dropped fields. |
+| **Rendering Model** | Client-side Vue Router SPA fetching `/api/*.json` payloads | Build-time static HTML (`output: 'static'`); readable with JavaScript disabled |
+| **Content Pipeline** | Hexo generators + `hexo-plugin-aurora` filters | Typed Astro Content Collections (`src/content/posts/` & `src/content/pages/`) |
+| **Search** | Large client-side JSON index downloaded upfront | Chunked WASM **Pagefind** index (`dist/pagefind/`) isolated by language (`en`, `zh-cn`, `zh-tw`) |
+| **Math & Code** | Legacy Hexo math/highlight plugins | Build-time **KaTeX** (on-demand local CSS) + **Shiki** dual-theme CSS variables & line directives |
+| **Mascot (`dia`)** | `aurora_bot` Dia orb | `dia` supporting both **DeepSeek-chan (`whale` Live2D + streaming AI chat)** and **`classic` Aurora orb** |
+| **GitHub Comments** | Gitalk (browser-exposed OAuth `clientSecret`) | **[giscus](/comments/giscus)** (GitHub App + GitHub Discussions; see [Gitalk Migration](/comments/gitalk-migration)) |
+| **Same-Origin CN Mode** | Partial public-CDN swap | Strict zero-external-origin `site_meta.cdn: cn` bundling local Waline, Twikoo, Prism, OwO & Cap WASM |
 
-Example:
+---
+
+## 2. Pre-Migration Backup Checklist
+
+Before moving files or switching DNS:
+
+1. **Snapshot Existing URLs & Comment Keys**: Archive your old Hexo `public/` output and `_config.aurora.yml` / `_config.yml`. Record the exact deployed URLs (e.g. `/post/slug/`, `/2023/08/slug.html`, or `/post/<uid>/`) and comment database paths (`_Comment` in LeanCloud, `Comment` in Waline/Twikoo, or Issue titles/labels in GitHub).
+2. **Preserve Exact Titles or Lock `legacyUid`**: Aurora 2 computed post UIDs as `MD5("post_uid___" + exactRawTitle)` (`page_uid___` for pages). Aurora 3's `legacyUid()` reproduces this hash byte-for-byte. If you plan to reword an old post's `title` during migration, record its original hash in `legacyUid: <md5>` first!
+
+---
+
+## 3. `_config.yml` Field Mapping & Automatic Normalization
+
+Aurora 3's `normalizeLegacyConfig()` (`src/lib/config-loader/legacy-normalizer.ts`) automatically normalizes common Aurora 2 YAML shapes (emitting console warnings where structure changed), while clean canonical Aurora 3 syntax is recommended for ongoing maintenance:
+
+| Aurora 2.x Setting | Aurora 3.0 Canonical Destination | Migration Behavior |
+| --- | --- | --- |
+| `site.{title, subtitle, author, description, avatar, logo, language}` | `site.*` | Preserved; legacy locale codes (`cn`, `zh`, `tw`) normalize to `zh-CN` / `zh-TW`. |
+| `site.startedDate` / `site.multiLanguage` | `site.started_date` / `site.multi_language` | Automatically mapped from camelCase to snake_case. |
+| `site.nick`, `site.link`, `site.pathSlug` | *(Removed from `site`)* | Stripped with a warning; use `ASTRO_PATH_SLUG=uid` env var if your site used `pathSlug: uid`. |
+| `site.beian`, `site.police_beian`, root `police_beian` | `footer.beian.{number, link, police_number, police_link}` | Automatically moved to `footer.beian` with a warning. |
+| `site_meta.{description, favicon, author, keywords}` | `site.{description, logo, author}` & `seo.keywords` | Automatically mapped with a warning; `site_meta.cdn` (`en` \| `cn`) remains in `site_meta`. |
+| `menu.{Home, Tags, Categories, Archives, About, Friends, Moments}` | `menu.{home, tags, categories, archives, about, links, moments}` | Uppercase boolean keys map to lowercase booleans; extra custom entries normalize into `menu.custom`. |
+| `socials` key-value map (and `socials.customs`) | `socials` array of `{ label, href, icon }` | Automatically converted with icon auto-detection across all 18 built-in SVG icons; raw HTML icons are not imported. |
+| `authors` map (`nick`, `url`, map `socials`) | `authors.<id>.{name, slug, avatar, description, link, socials}` | Automatically normalized and generates `/authors/<slug>/` pages! |
+| `aurora_bot` (`enable`, `locale`, `tips`) | `dia.{enabled, mascot, locale, tips, ai}` | Normalized to `dia` with a warning (`bot_type` is discarded). |
+| Root `waline`, `twikoo`, `valine` blocks | `comments.provider` + `comments.<provider>.*` | Moved under `comments` with camelCase → snake_case normalization (`valine.admin` and `waline.imageUploader` are dropped with warnings). |
+| Root `gitalk` block | **Removed runtime** | Discarded immediately without reading secret fields; follow [Gitalk Migration](/comments/gitalk-migration) to set up `comments.giscus`. |
+| `plugins.copy_protection` / `copy_protection.enable` | `copy_protection.enabled` (+ `{ author, link, license }`) | Automatically normalized to top-level `copy_protection`. |
+| `plugins.busuanzi` / `busuanzi.enable` | `busuanzi.enabled` | Automatically normalized to top-level `busuanzi`. |
+| `footer_links.data` (`name`, `url`) | `footer_links` array of `{ title, links: [{ label, href }] }` | Automatically normalized to multi-column `footer_links`. |
+| `injects.{headCss, style, script}` | `injects.{head_css, scripts}` | Normalized to site-relative `/...` paths under `public/`. |
+| Unbundled `shiki.theme` name | `shiki.theme` (8 bundled themes) | Falls back safely to `github-dark` with a warning if the old theme name is not bundled. |
+
+---
+
+## 4. Step-by-Step Content & Asset Migration
+
+### Step 1: Copy Posts, Pages & Static Files
+
+1. Copy your Hexo `source/_posts/**/*.md` files into **`src/content/posts/`**.
+2. Copy standalone pages (such as `source/about/index.md` or `source/links/index.md`) into **`src/content/pages/about.md`** and **`src/content/pages/links.md`**.
+3. Copy static images and files from Hexo `source/images/` (or theme `source/`) into **`public/images/`** so root-relative references like `/images/cover.jpg` resolve cleanly.
+
+### Step 2: Review Frontmatter & Historical Permalinks
+
+Aurora's `normalizeLegacyData()` natively accepts Hexo / Aurora 2 frontmatter without manual rewriting:
+- Scalar or list `tags`, `categories`, `keywords`, and `cover`
+- String or object `author`
+- `sticky` (mapped to `pinned`), `abstracts` (mapped to `excerpt`), `comment` (mapped to `comments`), `uid` (mapped to `legacyUid`)
+
+If your Hexo site previously used date-based `.html` URLs (such as `/:year/:month/:day/:title.html`), add the old path to `legacyPermalinks` on migrated posts:
 
 ```yaml
-site:
-  title: My Blog
-  author: Your Name
-  url: https://example.com
-  base: /
-comments:
-  provider: waline
-  waline:
-    server_url: https://comments.example.com
+legacyPermalinks:
+  - /2023/08/15/raft-notes.html
 ```
 
-### Gitalk → giscus
+Aurora will:
+1. Emit a static redirect file at `dist/2023/08/15/raft-notes.html` pointing to `/post/raft-notes/`.
+2. Automatically pass `/2023/08/15/raft-notes.html` as `commentPath` to Waline/Twikoo (or `/2023/08/15/raft-notes.html` without trailing slash for Valine) so existing comment threads stay attached!
 
-Gitalk is removed from the Aurora 3 runtime. Upstream Gitalk requires a browser-side OAuth client secret; Aurora does not expose one or provide a proxy. A stale `comments.provider: gitalk` fails with a migration error. Aurora 2 root `gitalk` settings are detected for a warning, then discarded without reading or serializing field values. The migration-only `legacyGitalkIdentity()` helper can calculate historical UID or pathname keys for comparison; it is not a provider.
+### Step 3: Verify Raw HTML & Scripts in Old Posts
 
-1. Back up and identify the old Gitalk Issues and their page identities.
-2. Enable GitHub Discussions and install the giscus App on the target public repository.
-3. Convert representative Issues to Discussions using GitHub's conversion action. Conversion alone does not establish a page match.
-4. On [giscus.app](https://giscus.app), obtain `repo_id` and `category_id`, then configure `comments.provider: giscus` as shown in [Integrations](/configs/integrations).
-5. Match converted Discussion titles to your chosen mapping. `pathname` includes the deployed base and locale; changing `ASTRO_BASE` or a permalink changes the key. Use `specific` with `term: "{legacyUid}"` for per-page stable UIDs only if converted Discussion titles match. A literal `specific` term or global `number` makes every page share one Discussion; use those only deliberately.
-6. Verify several old posts and translations against real Discussions before cutover. Keep old Issues until this check succeeds. Aurora cannot automatically turn Gitalk UID/pathname keys into giscus Discussions.
+For security, Aurora 3's `remarkAurora` and `rehypeSecurity` strip `<script>`, `<iframe>`, `<form>`, and `<style>` tags embedded directly inside Markdown files:
+- Replace raw YouTube, Bilibili, or CodePen `<iframe>` snippets with Aurora's privacy-friendly `:::youtube`, `:::bilibili`, or `:::codepen` directives (see [Markdown & Rich Syntax](/guide/markdown-syntax)).
+- Move legitimate global styles or scripts into `public/` and register them via `injects.head_css` / `injects.scripts` in `_config.yml`.
 
-## Content and verification
+### Step 4: Audit `route-manifest.json` & Run Verification Gates
 
-1. Copy posts to `src/content/posts/` and pages to `src/content/pages/`; keep legacy frontmatter until checks pass.
-2. Preserve exact title inputs when legacy UIDs are derived; changing whitespace or Unicode normalization can change IDs.
-3. Review custom permalinks, `.html` aliases, and base-aware assets.
-4. Set `site.url`/`site.base` in YAML or override them in the deployment environment.
-5. Compare actual provider IDs/records before switching traffic. Fixtures cannot prove production continuity.
-6. Run `pnpm check`, `pnpm build`, and any migration-specific browser checks you need. Deploy the ordinary `dist/` artifact following [Deployment](/deploy/); the repository maintainer Docs/Demo Pages scripts are not required for a user blog.
+Build your migrated site and inspect `dist/route-manifest.json` before deploying:
 
-Astro owns static routes, content, SEO, feeds, and HTML. Vue Router, SPA article state, runtime `/api/*.json`, analytics backends, Gitalk's unsafe static secret flow, and automatic Markdown scripts are not part of Aurora 3.
+```bash
+pnpm install --frozen-lockfile
+pnpm check
+pnpm build
+pnpm preview
+```
+
+Verify 3–5 representative articles (including `.html` redirects, math/code posts, `/cn/` posts, Pagefind search `Cmd/Ctrl + K`, and live comment threads) before switching production traffic.
