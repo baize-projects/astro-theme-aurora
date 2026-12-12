@@ -46,7 +46,9 @@ const structuredData = {
 if (imageUrl && typeof structuredData.image === 'string') structuredData.image = imageUrl.toString()
 const safeJsonLd = JSON.stringify(structuredData).split('<').join('\\u003c').split('>').join('\\u003e').split('&').join('\\u0026')
 const diaEnabled = config.dia.enabled
-const diaLocale = config.dia.locale === 'auto' ? locale : config.dia.locale
+const diaLocale = config.dia.locale === 'auto'
+  ? (config.dia.mascot === 'classic' ? locale : (locale === 'zh-TW' ? 'zh-TW' : 'zh-CN'))
+  : config.dia.locale
 const gradientStyle = `--gradient-color-1:${config.theme.gradient[0]};--gradient-color-2:${config.theme.gradient[1]};--gradient-color-3:${config.theme.gradient[2]}`
 const pageKeywords = keywords?.length ? keywords : config.seo.keywords
 const faviconHref = publicAssetPath(config.site.logo || '/favicon.svg')

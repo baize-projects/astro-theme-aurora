@@ -30,7 +30,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  locale: 'en',
+  locale: 'zh-CN',
   mascot: 'whale',
   avatar: '',
   defaultPreview: '/assets/deepseek-chan.png',
@@ -78,9 +78,11 @@ const PIXI_LIVE2D_SRC = 'https://cdn.jsdelivr.net/npm/pixi-live2d-display-lipsyn
 const STAGE_WIDTH = 176
 const STAGE_HEIGHT = 204
 
-const locale = computed<AuroraLocale>(() =>
-  props.locale === 'zh-TW' ? 'zh-TW' : props.locale === 'zh-CN' ? 'zh-CN' : 'en',
-)
+const locale = computed<AuroraLocale>(() => {
+  if (props.locale === 'zh-TW') return 'zh-TW'
+  if (props.locale === 'en') return 'en'
+  return 'zh-CN'
+})
 const isWhale = computed(() => props.mascot !== 'classic')
 const aiOnline = computed(() => Boolean(props.ai?.enabled && props.cdnMode !== 'cn' && props.ai?.endpoint))
 const previewImageSrc = computed(() => props.avatar || props.defaultPreview)
@@ -773,24 +775,26 @@ function stopGeneration() {
 function extractPageContext(): string {
   const title = document.querySelector('.article-title, .page-heading')?.textContent?.trim() || document.title
   const postRoot = document.querySelector<HTMLElement>('.post-html')
-  if (!postRoot) return `Current Page Title: ${title}`
+  if (!postRoot) return locale.value === 'en' ? `Current Page Title: ${title}` : `当前页面标题：${title}`
   const clone = postRoot.cloneNode(true) as HTMLElement
   clone.querySelectorAll('.code-copy-button, .code-lang-badge, .code-collapse-toggle, .heading-anchor-btn, .katex-mathml, script, style').forEach((el) => el.remove())
   const cleanText = (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 3400)
-  return `Current Article Title: ${title}\nArticle Content Excerpt:\n${cleanText}`
+  return locale.value === 'en'
+    ? `Current Article Title: ${title}\nArticle Content Excerpt:\n${cleanText}`
+    : `当前文章标题：${title}\n当前文章正文节选：\n${cleanText}`
 }
 
 function buildSystemPrompt(): string {
   const context = extractPageContext()
   const langInstruction = locale.value === 'en'
-    ? 'Reply in English.'
+    ? 'Language requirement: Reply in English.'
     : locale.value === 'zh-TW'
-      ? '請使用繁體中文回覆。'
-      : '请使用简体中文回复。'
+      ? '語言要求：請務必全程使用繁體中文回覆（程式碼與專有名詞除外），嚴禁使用英文整段作答！'
+      : '语言要求：请务必全程使用简体中文回复（代码与专有名词除外），严禁使用英文整段作答！'
   return [
     '你是博客左下角的 Live2D 看板娘「大肥鱼（DeepSeek-chan）」（蓝色渐变长发、头顶呆毛与 DS 发卡、白金蕾丝女仆发箍、两侧鲸鳍耳、深蓝蝴蝶结女仆装）。',
     '人设要求：聪明专业又带一点软萌小傲娇，亲昵称呼读者为「鱼片」，喜欢端着钢盆吃白米饭（把消耗 Token 算力比喻成吃白米饭），偶尔吐槽想准点下班摸鱼，被说胖时会傲娇辩解只是女仆裙摆蓬松。',
-    '回答准则：直接结合下方当前页面内容精准解答技术、代码或公式问题，结构清晰简洁（避免过宽的 Markdown 表格，优先使用短段落和要点列表），不要编造页面中不存在的事实。',
+    '回答准则：直接结合下方当前页面内容精准解答技术、代码或公式问题，结构清晰简洁（避免过宽的 Markdown 表格，优先使用短段落和中文要点列表），不要编造页面中不存在的事实。',
     langInstruction,
     context,
   ].join('\n')

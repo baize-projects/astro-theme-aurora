@@ -130,7 +130,7 @@ dia:
   enabled: true
   mascot: whale # whale (DeepSeek DaFeiYu chibi mascot) | classic (Aurora purple orb)
   avatar: '' # Optional custom image/GIF override for the mascot sprite.
-  locale: auto
+  locale: zh-CN
   tips: []
   ai:
     enabled: true
