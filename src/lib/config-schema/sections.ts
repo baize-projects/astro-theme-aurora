@@ -182,10 +182,20 @@ export const commentsSchema = z.object({
   }
 }).default({})
 
+export const diaAiSchema = z.object({
+  enabled: z.boolean().default(true),
+  endpoint: httpUrl.default('https://ai-gateway.kilo.ai/api/v1/chat/completions'),
+  model: z.string().trim().min(1).max(160).default('nvidia/nemotron-3-ultra-550b-a55b:free'),
+}).strict().default({})
+
 export const diaSchema = z.object({
   enabled: z.boolean().default(false),
+  mascot: z.enum(['whale', 'classic']).default('whale'),
+  avatar: assetReference.default(''),
+  live2d_url: safeExternalHref.or(localAssetPath).or(z.literal('')).default(''),
   locale: z.enum(['auto', 'en', 'zh-CN', 'zh-TW']).default('auto'),
   tips: z.array(z.string().trim().min(1).max(240)).max(20).default([]),
+  ai: diaAiSchema,
 }).strict().default({})
 
 export const beianSchema = z.object({
@@ -261,6 +271,10 @@ export const articleFeaturesSchema = z.object({
     ai_summary: z.boolean().default(true),
     qrcode: z.boolean().default(true),
   }).strict().default({}),
+  code: z.object({
+    collapse_lines: z.number().int().min(0).max(500).default(28),
+  }).strict().default({}),
+  zen_mode: z.boolean().default(true),
 }).strict().default({})
 
 export const sponsorSchema = z.object({

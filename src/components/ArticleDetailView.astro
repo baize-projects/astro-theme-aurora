@@ -57,6 +57,7 @@ const hasCode = hasCodeBlocks(body)
 const hasMermaid = hasMermaidBlocks(body)
 const hasEmbeds = /:::[ \t]*(?:youtube|bilibili|codepen)\b/i.test(body)
 const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
+const hasProseEnhancements = hasCode || headings.length > 0 || /\[\^[^\]]+\]/.test(body)
 const authorProfile = resolvePostAuthor(post.data.author, publicEntries, locale)
 const minutes = readingMinutes(body)
 const words = countWords(body)
@@ -166,10 +167,10 @@ const showViewsBadge = valineVisitor || walineVisitor || twikooVisitor || busuan
           <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="inline" />
         </div>
       )}
-      {hasCode && <CodeCopyIsland client:load messages={messages} />}
+      {hasProseEnhancements && <CodeCopyIsland client:load messages={messages} collapseLines={config.article.code.collapseLines} />}
       {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
       {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
-      {hasImages && <LightboxIsland client:load messages={messages} />}
+      {(hasImages || hasMermaid) && <LightboxIsland client:load messages={messages} />}
       <div class="post-html"><Content /></div>
       {showShareBar && (
         <ArticleShareBarIsland

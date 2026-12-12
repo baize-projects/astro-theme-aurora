@@ -4,6 +4,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro'
 import AboutShowcase from '../../components/AboutShowcase.astro'
 import PageDetailView from '../../components/PageDetailView.astro'
 import { config } from '../../lib/config'
+import { hasMathBlocks } from '../../lib/content'
 import { messagesFor } from '../../lib/i18n'
 import { buildStaticLocaleLinks } from '../../lib/locale-links'
 import { findAboutPage } from '../../lib/localized-route'
@@ -18,7 +19,7 @@ const title = aboutPage ? `${aboutPage.data.title} · ${config.site.title}` : 'A
 const description = aboutPage?.data.description || messages.aboutIntro
 ---
 
-<BaseLayout title={title} description={description} canonicalPath="/about/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
+<BaseLayout title={title} description={description} canonicalPath="/about/" lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks} hasMath={Boolean(aboutPage && hasMathBlocks(aboutPage.body || ''))}>
   {aboutPage
     ? <PageDetailView page={aboutPage} canonicalPath="/about/" locale="en" eyebrow={`Aurora / ${messages.about}`} extraClass="about-showcase" />
     : <AboutShowcase locale="en" />}

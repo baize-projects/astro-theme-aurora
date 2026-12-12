@@ -30,7 +30,7 @@ const removedTags = new Set([
 const urlProperties = new Set(['action', 'cite', 'formaction', 'href', 'poster', 'src', 'xlinkHref', 'xlink:href'])
 const autoLoadUrlProperties = new Set(['poster', 'src', 'srcSet', 'srcset', 'imageSrcSet', 'imagesrcset'])
 const restrictedPublicCdnHost = /(?:^|\.)(?:cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com|esm\.sh|fonts\.googleapis\.com|fonts\.gstatic\.com)$/i
-const safeStyleDeclaration = /^(?:color|background-color|font-style|font-weight|text-decoration|overflow-x)\s*:\s*(?:#[0-9a-f]{3,8}|italic|normal|bold|[1-9]00|underline|line-through|none|auto)$/i
+const safeStyleDeclaration = /^(?:color|background-color|font-style|font-weight|text-decoration|overflow-x|--shiki-(?:dark|light)(?:-(?:bg|font-style|font-weight|text-decoration))?)\s*:\s*(?:#[0-9a-f]{3,8}|italic|normal|bold|[1-9]00|underline|line-through|none|auto)$/i
 
 export function safeUrl(value: string): boolean {
   const cleaned = value.replace(/[\u0000-\u0020\u007f]+/g, '')
@@ -81,10 +81,29 @@ function safeShikiStyle(value: unknown): boolean {
   return declarations.length > 0 && declarations.every((decl) => safeStyleDeclaration.test(decl))
 }
 
+function isSafeTaskCheckbox(node: HNode): boolean {
+  if (node.type !== 'element' || node.tagName?.toLowerCase() !== 'input' || !node.properties) return false
+  const inputType = String(node.properties.type || '').toLowerCase()
+  const disabled = node.properties.disabled
+  return inputType === 'checkbox' && (disabled === true || disabled === '' || disabled === 'disabled')
+}
+
 function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false): HNode[] {
   const kept: HNode[] = []
   for (const node of nodes) {
-    if (node.type === 'element' && node.tagName && removedTags.has(node.tagName.toLowerCase())) continue
+    if (node.type === 'element' && node.tagName) {
+      const lowerTag = node.tagName.toLowerCase()
+      if (lowerTag === 'input' && isSafeTaskCheckbox(node) && node.properties) {
+        const checked = node.properties.checked
+        const isChecked = checked === true || checked === '' || checked === 'checked'
+        node.properties = isChecked
+          ? { type: 'checkbox', disabled: true, checked: true }
+          : { type: 'checkbox', disabled: true }
+        kept.push(node)
+        continue
+      }
+      if (removedTags.has(lowerTag)) continue
+    }
     const allowCodeStyle = inShikiPre || isShikiPre(node)
     if (node.type === 'element' && node.properties) {
       for (const key of Object.keys(node.properties)) {

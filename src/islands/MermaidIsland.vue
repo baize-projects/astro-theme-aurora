@@ -49,7 +49,7 @@ function ensureMermaid(): Promise<MermaidApi | undefined> {
 }
 
 async function renderAll() {
-  const blocks = [...document.querySelectorAll<HTMLElement>('.aurora-mermaid[data-mermaid]')]
+  const blocks = [...document.querySelectorAll<HTMLElement>('.aurora-mermaid[data-mermaid]:not([data-mermaid-static="true"])')]
   if (blocks.length === 0) return
   try {
     const api = await ensureMermaid()
@@ -74,6 +74,7 @@ async function renderAll() {
       stage.innerHTML = svg
       block.classList.add('is-rendered')
     }
+    window.dispatchEvent(new CustomEvent('aurora:mermaid-rendered'))
   } catch {
     // Keep the clean static <code class="aurora-mermaid__source"> fallback intact when offline.
   }

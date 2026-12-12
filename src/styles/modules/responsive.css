@@ -9,6 +9,7 @@
   .sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
   .sidebar-sticky-group { position: static; margin-bottom: 0; }
   .toc-card--sidebar { display: none; }
+  .zen-toggle-btn { display: none; }
   .article-inline-toc { display: block; }
   .profile-card, .sidebar-box { margin-bottom: 0; }
   .profile-card { min-height: 440px; }
@@ -92,6 +93,6 @@
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
   }
-  .Aurora-Dia, .Aurora-Dia--eye, .Aurora-Dia--platform, #Aurora-Dia--tips-wrapper { animation: none; }
-  .link-avatar:hover, .link-card:hover, .scroll-progress-btn:hover { transform: none; }
+  .Aurora-Dia, .Aurora-Dia--eye, .Aurora-Dia--platform, #Aurora-Dia--tips-wrapper, .aurora-orb, .whale-portrait-img { animation: none !important; }
+  .link-avatar:hover, .link-card:hover, .scroll-progress-btn:hover, .post-card:hover, .related-post-card:hover, .article-nav a:hover { transform: none; }
 }

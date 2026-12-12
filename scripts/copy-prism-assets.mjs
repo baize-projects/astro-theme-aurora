@@ -14,3 +14,11 @@ if (cdn === 'cn') {
     cpSync(resolve(source, directory), resolve(target, directory), { recursive: true })
   }
 }
+
+// Always copy local KaTeX stylesheet + fonts so math pages load KaTeX CSS on demand without public CDNs.
+const katexSource = resolve('node_modules/katex/dist')
+const katexTarget = resolve('dist/_astro/katex')
+rmSync(katexTarget, { recursive: true, force: true })
+mkdirSync(katexTarget, { recursive: true })
+cpSync(resolve(katexSource, 'katex.min.css'), resolve(katexTarget, 'katex.min.css'))
+cpSync(resolve(katexSource, 'fonts'), resolve(katexTarget, 'fonts'), { recursive: true })

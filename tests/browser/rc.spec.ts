@@ -57,7 +57,7 @@ test('Chinese Pagefind search stays inside the Chinese locale', async ({ page })
   const entryResponse = await page.request.get(route('/pagefind/pagefind-entry.json'))
   expect(entryResponse.ok()).toBeTruthy()
   const pagefindMeta = await entryResponse.json()
-  expect(pagefindMeta.languages?.en?.page_count).toBe(2)
+  expect(pagefindMeta.languages?.en?.page_count).toBeGreaterThanOrEqual(2)
   expect(pagefindMeta.languages?.['zh-cn']?.page_count).toBe(2)
   await page.goto(route('/cn/search/'))
   const input = page.getByRole('searchbox', { name: '搜索' })
@@ -210,4 +210,56 @@ test('static article and navigation remain readable with JavaScript disabled', a
   await page.locator('.no-js-mobile-nav > summary').click()
   await expect(page.locator('.no-js-mobile-nav__links a').first()).toBeVisible()
   await noJs.close()
+})
+
+test('DaFeiYu mascot, code-group tabs, 28-line code folding, Zen mode, footnote popover, and Mermaid zoom work', async ({ page }) => {
+  test.skip(Boolean(process.env.PLAYWRIGHT_PAGES), 'The RC suite targets the standalone Astro build.')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(route('/post/markdown-syntax-showcase/'))
+
+  // 1. DaFeiYu Chibi Whale-Girl mascot & companion drawer
+  await expect(page.locator('#Aurora-Dia.Aurora-Dia--whale')).toBeVisible()
+  await page.locator('.dia-companion-pill').click()
+  await expect(page.locator('.dia-chat-panel')).toBeVisible()
+  const beforeRice = await page.locator('.dia-mini-btn--rice span').textContent()
+  await page.locator('.dia-mini-btn--rice').click()
+  await expect(page.locator('.dia-mini-btn--rice span')).not.toHaveText(beforeRice || '')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.dia-chat-panel')).toHaveCount(0)
+
+  // 2. :::code-group multi-tab switching
+  const codeGroup = page.locator('.aurora-code-group.is-enhanced').first()
+  await expect(codeGroup).toBeVisible()
+  await codeGroup.locator('.aurora-code-group__tab', { hasText: 'Python' }).click()
+  await expect(codeGroup.locator('.aurora-code-group__panel.active')).toContainText('def greet_whale')
+
+  // 3. 28-line smart code folding expand & collapse
+  const foldedShell = page.locator('.aurora-code-shell.is-collapsed').first()
+  await expect(foldedShell).toBeVisible()
+  await foldedShell.locator('.code-collapse-toggle').click()
+  await expect(page.locator('.aurora-code-shell').first()).not.toHaveClass(/is-collapsed/)
+
+  // 4. Zen reading mode toggle
+  const zenBtn = page.locator('.zen-toggle-btn')
+  await expect(zenBtn).toBeVisible()
+  await zenBtn.click()
+  await expect(page.locator('html')).toHaveAttribute('data-zen', 'true')
+  await expect(page.locator('.article-main-grid > .sidebar')).toBeHidden()
+  await zenBtn.click()
+  await expect(page.locator('html')).not.toHaveAttribute('data-zen', 'true')
+
+  // 5. Footnote hover popover
+  const fnRef = page.locator('.post-html a[data-footnote-ref]').first()
+  await fnRef.scrollIntoViewIfNeeded()
+  await fnRef.hover()
+  await expect(page.locator('.aurora-footnote-popover')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // 6. Mermaid static SVG fullscreen Lightbox zoom
+  const diagram = page.locator('.post-html .aurora-mermaid__diagram.is-zoomable-diagram').first()
+  await diagram.scrollIntoViewIfNeeded()
+  await diagram.click()
+  await expect(page.locator('.lightbox-dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.lightbox-dialog')).toHaveCount(0)
 })

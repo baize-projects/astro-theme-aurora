@@ -67,6 +67,10 @@ export const messages: Record<AuroraLocale, AuroraMessages> = {
     contributionHeatmap: 'Publishing activity', activeDays: 'active days', less: 'Less', more: 'More',
     momentsIntro: 'Short thoughts, status updates, and daily snapshots.', noMoments: 'No moments posted yet.',
     loadEmbed: 'Load interactive media', openExternalEmbed: 'Open original link',
+    expandCode: 'Expand all ({lines} lines)', collapseCode: 'Collapse code',
+    zenMode: 'Focus reading', exitZenMode: 'Exit focus',
+    copyHeadingLink: 'Copy section link', headingLinkCopied: 'Section link copied',
+    zoomDiagram: 'Zoom diagram',
   },
   'zh-CN': {
     home: '首页', latestArticles: '最新文章', viewArchive: '查看归档 →', all: '全部', featured: '精选',
@@ -111,6 +115,10 @@ export const messages: Record<AuroraLocale, AuroraMessages> = {
     contributionHeatmap: '创作活跃热力图', activeDays: '活跃天数', less: '少', more: '多',
     momentsIntro: '记录日常灵感、开发动态与碎片想法。', noMoments: '暂时还没有发布说说动态。',
     loadEmbed: '点击加载交互媒体', openExternalEmbed: '打开原链接',
+    expandCode: '展开全部代码（共 {lines} 行）', collapseCode: '收起代码',
+    zenMode: '专注阅读', exitZenMode: '退出专注',
+    copyHeadingLink: '复制章节链接', headingLinkCopied: '章节链接已复制',
+    zoomDiagram: '点击放大查看图表',
   },
   'zh-TW': {
     home: '首頁', latestArticles: '最新文章', viewArchive: '查看歸檔 →', all: '全部', featured: '精選',
@@ -155,5 +163,9 @@ export const messages: Record<AuroraLocale, AuroraMessages> = {
     contributionHeatmap: '創作活躍熱力圖', activeDays: '活躍天數', less: '少', more: '多',
     momentsIntro: '記錄日常靈感、開發動態與碎片想法。', noMoments: '暫時還沒有發佈動態。',
     loadEmbed: '點擊載入互動媒體', openExternalEmbed: '開啟原連結',
+    expandCode: '展開全部程式碼（共 {lines} 行）', collapseCode: '收起程式碼',
+    zenMode: '專注閱讀', exitZenMode: '退出專注',
+    copyHeadingLink: '複製章節連結', headingLinkCopied: '章節連結已複製',
+    zoomDiagram: '點擊放大查看圖表',
   },
 }

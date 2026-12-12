@@ -34,4 +34,8 @@ export interface AuroraMessages {
   sponsor: string; sponsorDefaultMessage: string
   contributionHeatmap: string; activeDays: string; less: string; more: string
   momentsIntro: string; noMoments: string; loadEmbed: string; openExternalEmbed: string
+  expandCode: string; collapseCode: string
+  zenMode: string; exitZenMode: string
+  copyHeadingLink: string; headingLinkCopied: string
+  zoomDiagram: string
 }

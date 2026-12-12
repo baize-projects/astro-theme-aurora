@@ -31,6 +31,7 @@ const hasCode = hasCodeBlocks(body)
 const hasMermaid = /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*mermaid\b/im.test(body)
 const hasEmbeds = /:::[ \t]*(?:youtube|bilibili|codepen)\b/i.test(body)
 const hasImages = /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(body)
+const hasProseEnhancements = hasCode || headings.length > 0 || /\[\^[^\]]+\]/.test(body)
 const minutes = readingMinutes(body)
 const words = countWords(body)
 const tocHeadings = page.data.toc && headings.length > 0
@@ -69,10 +70,10 @@ const commentPath = normalizeCommentPath(page.data.commentPath || canonicalPath)
           <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="inline" />
         </div>
       )}
-      {hasCode && <CodeCopyIsland client:load messages={messages} />}
+      {hasProseEnhancements && <CodeCopyIsland client:load messages={messages} collapseLines={config.article.code.collapseLines} />}
       {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
       {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
-      {hasImages && <LightboxIsland client:load messages={messages} />}
+      {(hasImages || hasMermaid) && <LightboxIsland client:load messages={messages} />}
       <div class="post-html"><Content /></div>
       <Comments
         enabled={page.data.comments && config.comments.enabled}

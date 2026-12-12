@@ -5,6 +5,7 @@ import ThemeIsland from '../islands/ThemeIsland.vue'
 import MobileMenuIsland from '../islands/MobileMenuIsland.vue'
 import SearchIsland from '../islands/SearchIsland.vue'
 import ScrollProgressIsland from '../islands/ScrollProgressIsland.vue'
+import ZenModeIsland from '../islands/ZenModeIsland.vue'
 import LocaleSwitcher from './LocaleSwitcher.astro'
 import Icon from './Icon.astro'
 import { messagesFor, localeLabels, type AuroraLocale } from '../lib/i18n'
@@ -72,6 +73,7 @@ const brandSubtitle = config.site.subtitle || 'AURORA 3.0'
     <div class="header-controls">
       <SearchIsland client:load overlay base={import.meta.env.BASE_URL} searchHref={localizedSitePath('/search/', locale)} locale={locale} messages={messages} />
       {showLanguageSwitcher && <LocaleSwitcher locale={locale} locales={locales} links={localeLinks} label={messages.language} switchTo={messages.switchTo} />}
+      {config.article.zenMode && <ZenModeIsland client:idle zenLabel={messages.zenMode} exitZenLabel={messages.exitZenMode} />}
       <ScrollProgressIsland client:idle backToTopLabel={messages.backToTop} progressLabel={messages.readingProgress} />
       <ThemeIsland client:load messages={messages} />
     </div>

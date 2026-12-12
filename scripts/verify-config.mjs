@@ -397,6 +397,11 @@ seo:
   assert.equal(modern.moments[0].mood, '✨')
   assert.equal(modern.seo.autoOgImage, true)
   assert.equal(modern.seo.llmsTxt, true)
+  assert.equal(modern.article.code.collapseLines, 28)
+  assert.equal(modern.article.zenMode, true)
+  assert.equal(modern.dia.mascot, 'whale')
+  assert.equal(modern.dia.ai.enabled, true)
+  assert.equal(modern.dia.ai.model, 'nvidia/nemotron-3-ultra-550b-a55b:free')
 
   const envExample = readFileSync('.env.example', 'utf8')
   const exampleConfig = readFileSync('_config.yml', 'utf8')

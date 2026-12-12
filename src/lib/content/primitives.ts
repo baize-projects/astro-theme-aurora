@@ -75,6 +75,19 @@ export function hasMermaidBlocks(body: string): boolean {
   return /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*mermaid\b/im.test(body)
 }
 
+export function hasMathBlocks(body: string): boolean {
+  if (!body) return false
+  // Strip fenced code blocks and inline code spans so shell variables like `$1` and `$HOME` do not false-positive
+  const stripped = body
+    .replace(/^[ \t]{0,3}`{3,}[\s\S]*?^[ \t]{0,3}`{3,}[ \t]*$/gm, ' ')
+    .replace(/^[ \t]{0,3}~{3,}[\s\S]*?^[ \t]{0,3}~{3,}[ \t]*$/gm, ' ')
+    .replace(/`+[^`\n]*`+/g, ' ')
+  if (!stripped.includes('$') && !stripped.includes('\\(') && !stripped.includes('\\[')) return false
+  if (/\$\$[\s\S]+?\$\$/.test(stripped)) return true
+  if (/\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]/.test(stripped)) return true
+  return /(?:^|[^\\$])\$(?!\s)(?:[^$\n\\]|\\.)*?(?<!\s|\\)\$/.test(stripped)
+}
+
 export interface SanitizeMarkdownOptions {
   origin?: string | URL
   baseUrl?: string

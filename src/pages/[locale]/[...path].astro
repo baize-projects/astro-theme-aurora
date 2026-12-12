@@ -12,7 +12,7 @@ import PageDetailView from '../../components/PageDetailView.astro'
 import Sidebar from '../../components/Sidebar.astro'
 import Breadcrumbs from '../../components/Breadcrumbs.astro'
 import { config, nonDefaultLocales } from '../../lib/config'
-import { resolveAuthorName } from '../../lib/content'
+import { hasMathBlocks, resolveAuthorName } from '../../lib/content'
 import { localeSegments, messagesFor, type AuroraLocale } from '../../lib/i18n'
 import { collectLocalizedStaticPaths, resolveLocalizedRoute } from '../../lib/localized-route'
 import { ogCardPathForPost } from '../../lib/og-card'
@@ -85,6 +85,7 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
     lang={locale}
     localeLinks={route.localeLinks}
     alternateLocaleLinks={route.alternateLocaleLinks}
+    hasMath={Boolean(!demo && route.aboutPage && hasMathBlocks(route.aboutPage.body || ''))}
   >
     {!demo && route.aboutPage
       ? <PageDetailView page={route.aboutPage} canonicalPath={route.defaultCurrentPath} locale={locale} eyebrow={`Aurora / ${messages.about}`} extraClass="about-showcase" />
@@ -99,7 +100,7 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
     <MomentsView locale={locale} />
   </BaseLayout>
 ) : route.pageEntry ? (
-  <BaseLayout title={`${route.pageEntry.data.title} · ${config.site.title}`} description={route.pageEntry.data.description} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks}>
+  <BaseLayout title={`${route.pageEntry.data.title} · ${config.site.title}`} description={route.pageEntry.data.description} canonicalPath={route.defaultCurrentPath} lang={locale} localeLinks={route.localeLinks} alternateLocaleLinks={route.alternateLocaleLinks} hasMath={hasMathBlocks(route.pageEntry.body || '')}>
     <PageDetailView page={route.pageEntry} canonicalPath={route.defaultCurrentPath} locale={locale} />
   </BaseLayout>
 ) : route.post && route.manifest ? (
@@ -118,6 +119,7 @@ const authorName = route.post ? resolveAuthorName(route.post.data.author, config
     jsonLd={route.jsonLd}
     localeLinks={route.localeLinks}
     alternateLocaleLinks={route.alternateLocaleLinks}
+    hasMath={hasMathBlocks(route.post.body || '')}
   >
     <ArticleDetailView
       post={route.post}

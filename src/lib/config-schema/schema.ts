@@ -38,6 +38,10 @@ export const AuroraConfigSchema = inputSchema.transform((value) => ({
       aiSummary: value.article.share.ai_summary,
       qrcode: value.article.share.qrcode,
     },
+    code: {
+      collapseLines: value.article.code.collapse_lines,
+    },
+    zenMode: value.article.zen_mode,
   },
   sponsor: value.sponsor,
   analytics: {

@@ -110,12 +110,6 @@ const profileAvatar = author.avatar || config.site.logo || '/favicon.svg'
     </div>
   </section>
 
-  {tocHeadings.length > 0 && (
-    <div class="sidebar-sticky-group">
-      <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="sidebar" />
-    </div>
-  )}
-
   <section class="sidebar-box" id="sticky-tag-box">
     <h2 class="sidebar-title"><span>{messages.tags}</span><i aria-hidden="true"></i></h2>
     <div class="sidebar-tags">
@@ -131,4 +125,10 @@ const profileAvatar = author.avatar || config.site.logo || '/favicon.svg'
           ? <RecentCommentsIsland client:visible provider={config.comments.provider} settings={{ twikoo: config.comments.twikoo, waline: config.comments.waline }} count={config.comments.recentComments.count} base={import.meta.env.BASE_URL} siteOrigin={config.site.url} locale={locale} cdnMode={config.siteMeta.cdn} emptyText={messages.noRecentComments} loadingText={messages.recentCommentsLoading} errorText={messages.recentCommentsLoadError} />
           : <p class="empty-state"><span aria-hidden="true"></span> {messages.noRecentComments}</p>}
   </section>
+
+  {tocHeadings.length > 0 && (
+    <div class="sidebar-sticky-group">
+      <TocIsland client:idle headings={tocHeadings} title={messages.tableOfContents} variant="sidebar" />
+    </div>
+  )}
 </aside>

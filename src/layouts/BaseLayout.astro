@@ -1,6 +1,5 @@
 ---
 import '../styles/global.css'
-import 'katex/dist/katex.min.css'
 import { ClientRouter } from 'astro:transitions'
 import Header from '../components/Header.astro'
 import Footer from '../components/Footer.astro'
@@ -15,8 +14,9 @@ interface Props {
   title: string; description?: string; canonicalPath?: string; image?: string; type?: 'website' | 'article'
   author?: string; published?: Date; updated?: Date; keywords?: string[]; tags?: string[]; lang?: string; jsonLd?: Record<string, unknown>
   localeLinks?: Partial<Record<AuroraLocale, string>>; alternateLocaleLinks?: Partial<Record<AuroraLocale, string>>
+  hasMath?: boolean
 }
-const { title, description, canonicalPath, image, type = 'website', author, published, updated, keywords, tags, lang = config.site.language, jsonLd, localeLinks, alternateLocaleLinks } = Astro.props
+const { title, description, canonicalPath, image, type = 'website', author, published, updated, keywords, tags, lang = config.site.language, jsonLd, localeLinks, alternateLocaleLinks, hasMath = false } = Astro.props
 const locale = normalizeLocale(lang)
 const messages = messagesFor(locale)
 const enabledLocales = activeLocales()
@@ -72,6 +72,8 @@ const hasAnalytics = config.busuanzi.enabled
             const configured = document.documentElement.dataset.defaultTheme === 'light' ? 'light' : 'dark';
             const theme = requested === 'dark' || requested === 'light' ? requested : stored === 'dark' || stored === 'light' ? stored : configured;
             document.documentElement.dataset.theme = theme;
+            if (localStorage.getItem('aurora-zen') === 'true') document.documentElement.dataset.zen = 'true';
+            else delete document.documentElement.dataset.zen;
           } catch {
             document.documentElement.dataset.theme = document.documentElement.dataset.defaultTheme || 'dark';
           }
@@ -113,19 +115,38 @@ const hasAnalytics = config.busuanzi.enabled
     {type === 'article' && updated && <meta property="article:modified_time" content={updated.toISOString()} />}
     {type === 'article' && tags?.map((tag) => <meta property="article:tag" content={tag} />)}
     <link rel="icon" href={faviconHref} />
+    {hasMath && <link rel="stylesheet" href={assetPath('/_astro/katex/katex.min.css')} />}
     {config.injects.headCss.map((cssPath) => <link rel="stylesheet" href={assetPath(cssPath)} />)}
     <script type="application/ld+json" set:html={safeJsonLd} />
     <slot name="head" />
   </head>
   <body>
     <div class:list={['aurora-background', { 'aurora-background--with-cover': Boolean(bannerCoverStyle) }]} aria-hidden="true">
+      <span class="aurora-orb aurora-orb--1"></span>
+      <span class="aurora-orb aurora-orb--2"></span>
+      <span class="aurora-orb aurora-orb--3"></span>
       {bannerCoverStyle && <div class="aurora-background__cover" style={bannerCoverStyle}></div>}
     </div>
     <a class="skip-link" href="#main-content">{messages.skipToContent}</a>
     <Header locale={locale} localeLinks={switchLinks} />
     <main id="main-content"><slot /></main>
     <Footer locale={locale} />
-    {diaEnabled && <DiaIsland transition:persist="aurora-dia" client:idle locale={diaLocale} tip={config.dia.tips[0]} tips={config.dia.tips} />}
+    {diaEnabled && (
+      <DiaIsland
+        transition:persist="aurora-dia"
+        client:idle
+        locale={diaLocale}
+        mascot={config.dia.mascot}
+        avatar={config.dia.avatar ? publicAssetPath(config.dia.avatar) : ''}
+        defaultPreview={publicAssetPath('/assets/deepseek-chan.png')}
+        live2dUrl={config.dia.live2d_url ? (config.dia.live2d_url.startsWith('/') ? publicAssetPath(config.dia.live2d_url) : config.dia.live2d_url) : ''}
+        tip={config.dia.tips[0]}
+        tips={config.dia.tips}
+        cdnMode={config.siteMeta.cdn}
+        zenEnabled={config.article.zenMode}
+        ai={config.dia.ai}
+      />
+    )}
     {config.copyProtection.enabled && (
       <CopyProtectionIsland
         client:idle

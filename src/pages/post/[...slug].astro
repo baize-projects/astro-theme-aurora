@@ -3,7 +3,7 @@ import { getCollection, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import ArticleDetailView from '../../components/ArticleDetailView.astro'
 import { config } from '../../lib/config'
-import { isLocale, isPublicPost, resolveAuthorName } from '../../lib/content'
+import { hasMathBlocks, isLocale, isPublicPost, resolveAuthorName } from '../../lib/content'
 import { buildPostLocaleLinks } from '../../lib/locale-links'
 import { ogCardPathForPost } from '../../lib/og-card'
 import { excerptFor, previousNext, selectHomePosts } from '../../lib/posts'
@@ -56,6 +56,7 @@ const jsonLd = {
   jsonLd={jsonLd}
   localeLinks={localeLinks}
   alternateLocaleLinks={alternateLocaleLinks}
+  hasMath={hasMathBlocks(post.body || '')}
 >
   <ArticleDetailView
     post={post}

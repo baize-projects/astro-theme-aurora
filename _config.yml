@@ -58,6 +58,9 @@ article:
     copy_markdown: true
     ai_summary: true
     qrcode: true
+  code:
+    collapse_lines: 28 # Auto-collapse code blocks longer than 28 lines (set 0 to disable).
+  zen_mode: true # Enable focus / wide-screen reading toggle on article pages.
 
 sponsor:
   enabled: false
@@ -124,9 +127,15 @@ comments:
     page_size: 10
 
 dia:
-  enabled: false
+  enabled: true
+  mascot: whale # whale (DeepSeek DaFeiYu chibi mascot) | classic (Aurora purple orb)
+  avatar: '' # Optional custom image/GIF override for the mascot sprite.
   locale: auto
   tips: []
+  ai:
+    enabled: true
+    endpoint: https://ai-gateway.kilo.ai/api/v1/chat/completions
+    model: nvidia/nemotron-3-ultra-550b-a55b:free
 
 footer:
   show_version: true

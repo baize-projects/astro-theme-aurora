@@ -3,7 +3,7 @@ import { getCollection, type CollectionEntry } from 'astro:content'
 import BaseLayout from '../../layouts/BaseLayout.astro'
 import PageDetailView from '../../components/PageDetailView.astro'
 import { config } from '../../lib/config'
-import { isLocale, isPublicPost } from '../../lib/content'
+import { hasMathBlocks, isLocale, isPublicPost } from '../../lib/content'
 import { buildCustomPageLocaleLinks } from '../../lib/locale-links'
 import { isAboutPage, isLinksPage, pageSlug } from '../../lib/localized-route'
 
@@ -22,6 +22,6 @@ const allPages = await getCollection('pages', isPublicPost)
 const { localeLinks, alternateLocaleLinks } = buildCustomPageLocaleLinks(allPages, page, 'en')
 ---
 
-<BaseLayout title={`${page.data.title} · ${config.site.title}`} description={page.data.description} canonicalPath={canonicalPath} lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks}>
+<BaseLayout title={`${page.data.title} · ${config.site.title}`} description={page.data.description} canonicalPath={canonicalPath} lang="en" localeLinks={localeLinks} alternateLocaleLinks={alternateLocaleLinks} hasMath={hasMathBlocks(page.body || '')}>
   <PageDetailView page={page} canonicalPath={canonicalPath} locale="en" />
 </BaseLayout>

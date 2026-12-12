@@ -1,3 +1,4 @@
+import { renderStaticMermaidSvg } from './mermaid-lite.ts'
 import { rewriteSrcset } from './rehype-base-path.ts'
 
 interface MarkdownNode {
@@ -12,7 +13,7 @@ interface MarkdownNode {
 
 interface RemarkOptions { base?: string }
 
-const openFencePattern = /^[ \t]*:::[ \t]*(tip|warning|danger|details|youtube|bilibili|codepen)(?:[ \t]+([^\n]*))?(?:\n|$)/i
+const openFencePattern = /^[ \t]*:::[ \t]*(tip|warning|danger|details|code-group|youtube|bilibili|codepen)(?:[ \t]+([^\n]*))?(?:\n|$)/i
 const closeFencePattern = /(?:^|\n)[ \t]*:::[ \t]*$/
 const githubAlertPattern = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]+([^\n]*))?(?:\n|$)/i
 
@@ -35,6 +36,9 @@ function fenceMetadata(meta: string): Record<string, string> {
   const quoted = /(?:title|filename|file)=(?:"([^"]+)"|'([^']+)'|([^\s]+))/gi
   for (const match of meta.matchAll(quoted)) result['data-code-title'] = match[1] || match[2] || match[3]
   if (/\b(?:line-numbers|lineNumbers|ln)\b/i.test(meta)) result['data-line-numbers'] = ''
+  if (/\bexpand\b/i.test(meta)) result['data-code-expand'] = ''
+  const collapse = /\bcollapse(?:=(\d{1,4}))?\b/i.exec(meta)
+  if (collapse) result['data-code-collapse'] = collapse[1] || ''
   const highlight = meta.match(/\{([\d, -]+)\}/)
   if (highlight) result['data-highlight-lines'] = highlight[1].replace(/\s+/g, '')
   return result
@@ -196,6 +200,72 @@ function buildContainerNode(kind: string, title: string, bodyBlocks: MarkdownNod
     const embed = parseMediaEmbed(kind, combined)
     return embed ? buildEmbedNode(embed) : undefined
   }
+  if (kind === 'code-group') {
+    const codeBlocks = bodyBlocks.filter((block) => block.type === 'code')
+    if (codeBlocks.length === 0) return undefined
+    const tabs: MarkdownNode[] = codeBlocks.map((codeNode, idx) => {
+      const metaProps = codeNode.meta ? fenceMetadata(codeNode.meta) : {}
+      const label = metaProps['data-code-title'] || (codeNode.lang ? codeNode.lang.toUpperCase() : `Code ${idx + 1}`)
+      return {
+        type: 'auroraCodeGroupTab',
+        data: {
+          hName: 'button',
+          hProperties: {
+            type: 'button',
+            className: idx === 0 ? ['aurora-code-group__tab', 'active'] : ['aurora-code-group__tab'],
+            role: 'tab',
+            'aria-selected': idx === 0 ? 'true' : 'false',
+            'data-code-tab': String(idx),
+          },
+        },
+        children: [{ type: 'text', value: label }],
+      }
+    })
+    const panels: MarkdownNode[] = codeBlocks.map((codeNode, idx) => ({
+      type: 'auroraCodeGroupPanel',
+      data: {
+        hName: 'div',
+        hProperties: {
+          className: idx === 0 ? ['aurora-code-group__panel', 'active'] : ['aurora-code-group__panel'],
+          role: 'tabpanel',
+          'data-code-panel': String(idx),
+        },
+      },
+      children: [codeNode],
+    }))
+    return {
+      type: 'auroraCodeGroup',
+      data: {
+        hName: 'div',
+        hProperties: {
+          className: ['aurora-code-group'],
+          'data-code-group': '',
+        },
+      },
+      children: [
+        {
+          type: 'auroraCodeGroupTabs',
+          data: {
+            hName: 'div',
+            hProperties: {
+              className: ['aurora-code-group__tabs'],
+              role: 'tablist',
+              ...(title ? { 'aria-label': title } : {}),
+            },
+          },
+          children: tabs,
+        },
+        {
+          type: 'auroraCodeGroupPanels',
+          data: {
+            hName: 'div',
+            hProperties: { className: ['aurora-code-group__panels'] },
+          },
+          children: panels,
+        },
+      ],
+    }
+  }
   if (kind === 'details') {
     const summary: MarkdownNode = {
       type: 'paragraph',
@@ -252,6 +322,38 @@ function transformGithubAlert(node: MarkdownNode): MarkdownNode {
   }
 }
 
+function stripTrailingCloseFence(node: MarkdownNode): { matched: boolean; node?: MarkdownNode } {
+  if (node.type === 'paragraph' && node.children?.length) {
+    const lastChild = node.children[node.children.length - 1]
+    if (lastChild?.type === 'text' && typeof lastChild.value === 'string' && closeFencePattern.test(lastChild.value)) {
+      const cloned = cloneParagraphChildren(node)
+      const tail = cloned[cloned.length - 1]
+      cloned[cloned.length - 1] = {
+        ...tail,
+        value: (tail.value || '').replace(closeFencePattern, ''),
+      }
+      const cleaned = trimEmptyTextEdges(cloned)
+      return {
+        matched: true,
+        node: hasNonEmptyInlineContent(cleaned) ? { ...node, children: cleaned } : undefined,
+      }
+    }
+    return { matched: false }
+  }
+  if ((node.type === 'list' || node.type === 'listItem' || node.type === 'blockquote') && node.children?.length) {
+    const lastIdx = node.children.length - 1
+    const nested = stripTrailingCloseFence(node.children[lastIdx])
+    if (nested.matched) {
+      const nextChildren = [...node.children.slice(0, lastIdx), ...(nested.node ? [nested.node] : [])]
+      return {
+        matched: true,
+        node: nextChildren.length > 0 ? { ...node, children: nextChildren } : undefined,
+      }
+    }
+  }
+  return { matched: false }
+}
+
 function transformContainers(nodes: MarkdownNode[]): MarkdownNode[] {
   const output: MarkdownNode[] = []
   let index = 0
@@ -291,11 +393,12 @@ function transformContainers(nodes: MarkdownNode[]): MarkdownNode[] {
       continue
     }
     let closeIndex = -1
+    let strippedCloseBlock: MarkdownNode | undefined
     for (let cursor = index + 1; cursor < nodes.length; cursor += 1) {
-      const candidate = nodes[cursor]
-      const lastChild = candidate.type === 'paragraph' ? candidate.children?.[candidate.children.length - 1] : undefined
-      if (lastChild?.type === 'text' && typeof lastChild.value === 'string' && closeFencePattern.test(lastChild.value)) {
+      const stripped = stripTrailingCloseFence(nodes[cursor])
+      if (stripped.matched) {
         closeIndex = cursor
+        strippedCloseBlock = stripped.node
         break
       }
     }
@@ -308,14 +411,7 @@ function transformContainers(nodes: MarkdownNode[]): MarkdownNode[] {
     const firstCleaned = trimEmptyTextEdges(strippedFirst)
     if (hasNonEmptyInlineContent(firstCleaned)) innerBlocks.push({ type: 'paragraph', children: firstCleaned })
     for (let cursor = index + 1; cursor < closeIndex; cursor += 1) innerBlocks.push(nodes[cursor])
-    const closingChildren = cloneParagraphChildren(nodes[closeIndex])
-    const closingLast = closingChildren[closingChildren.length - 1]
-    closingChildren[closingChildren.length - 1] = {
-      ...closingLast,
-      value: (closingLast.value || '').replace(closeFencePattern, ''),
-    }
-    const lastCleaned = trimEmptyTextEdges(closingChildren)
-    if (hasNonEmptyInlineContent(lastCleaned)) innerBlocks.push({ type: 'paragraph', children: lastCleaned })
+    if (strippedCloseBlock) innerBlocks.push(strippedCloseBlock)
     output.push(buildContainerNode(kind, rawTitle, innerBlocks) || node)
     index = closeIndex + 1
   }
@@ -327,22 +423,31 @@ function visit(nodes: MarkdownNode[], base: string): MarkdownNode[] {
   for (let i = 0; i < transformed.length; i += 1) {
     const node = transformed[i]
     if (node.type === 'code' && node.lang?.toLowerCase() === 'mermaid') {
+      const rawDiagram = node.value || ''
+      const staticSvg = renderStaticMermaidSvg(rawDiagram)
+      const diagramChildren: MarkdownNode[] = []
+      if (staticSvg) {
+        diagramChildren.push({
+          type: 'html',
+          value: `<div class="aurora-mermaid__diagram">${staticSvg}</div>`,
+        })
+      }
+      diagramChildren.push({
+        type: 'auroraMermaidCode',
+        data: { hName: 'code', hProperties: { className: ['aurora-mermaid__source'] } },
+        children: [{ type: 'text', value: rawDiagram }],
+      })
       transformed[i] = {
         type: 'auroraMermaid',
         data: {
           hName: 'div',
           hProperties: {
-            className: ['aurora-mermaid'],
-            'data-mermaid': node.value || '',
+            className: staticSvg ? ['aurora-mermaid', 'is-rendered'] : ['aurora-mermaid'],
+            'data-mermaid': rawDiagram,
+            ...(staticSvg ? { 'data-mermaid-static': 'true' } : {}),
           },
         },
-        children: [
-          {
-            type: 'auroraMermaidCode',
-            data: { hName: 'code', hProperties: { className: ['aurora-mermaid__source'] } },
-            children: [{ type: 'text', value: node.value || '' }],
-          },
-        ],
+        children: diagramChildren,
       }
       continue
     }

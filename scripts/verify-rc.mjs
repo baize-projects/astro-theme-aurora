@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
 import { createHash } from 'node:crypto'
 import { legacyUid } from '../src/lib/legacy-identity.ts'
-import { categorySlug, countWords, hasMermaidBlocks, normalizeLegacyData, sanitizeMarkdownForShare, slugify } from '../src/lib/content.ts'
+import { categorySlug, countWords, hasMathBlocks, hasMermaidBlocks, normalizeLegacyData, sanitizeMarkdownForShare, slugify } from '../src/lib/content.ts'
 import { commentIdentity, commentIdentityAliases, normalizeCommentPath } from '../src/lib/comments.ts'
 import { legacyGitalkIdentity, legacyGitalkIdentityAliases } from '../src/lib/migration/gitalk.ts'
 import { assetPath, assertNoRouteCollisions, authorPath, localeFromPath, postAliases, postAliasesForLocale, postSlug, resolveInternalHref, resolvePostPath, routeManifestEntry, stripLocalePath } from '../src/lib/routing.ts'
@@ -14,7 +14,8 @@ import { remarkAurora } from '../src/lib/remark-aurora.ts'
 import { collectSeriesPosts } from '../src/lib/series.ts'
 import { recommendRelatedPosts } from '../src/lib/related-posts.ts'
 import { VERSIONS_L, canEncodeQr, decodeQrMatrixBytes, evaluateQrPenalty, generateQrMatrix, renderQrSvg } from '../src/lib/qrcode.ts'
-import { parseHighlightSet } from '../src/lib/shiki-aurora.ts'
+import { extractCodeDirectives, parseFenceMetadata, parseHighlightSet } from '../src/lib/shiki-aurora.ts'
+import { renderStaticMermaidSvg } from '../src/lib/mermaid-lite.ts'
 import { collectAuthors } from '../src/lib/authors.ts'
 import { civilDateParts, formatCivilDateIso } from '../src/lib/dates.ts'
 import { wrapOgTitleLines } from '../src/lib/og-card.ts'
@@ -307,5 +308,73 @@ assert.equal(hasMermaidBlocks('~~~mermaid\nflowchart LR\n  A-->B\n~~~'), true)
 const wrappedWide = wrapOgTitleLines('W'.repeat(96))
 assert.equal(wrappedWide.length, 3)
 assert.ok(wrappedWide.every((line) => line.length <= 20), 'unbroken wide tokens must wrap within OG canvas width')
+
+// GFM task-list disabled checkboxes survive rehypeSecurity while interactive/text inputs are removed
+const checkboxTree = {
+  type: 'root',
+  children: [
+    { type: 'element', tagName: 'input', properties: { type: 'checkbox', disabled: true, checked: true, onclick: 'evil()', name: 'leak' }, children: [] },
+    { type: 'element', tagName: 'input', properties: { type: 'checkbox' }, children: [] },
+    { type: 'element', tagName: 'input', properties: { type: 'text', disabled: true }, children: [] },
+  ],
+}
+rehypeSecurity()(checkboxTree)
+assert.equal(checkboxTree.children.length, 1)
+assert.deepEqual(checkboxTree.children[0].properties, { type: 'checkbox', disabled: true, checked: true })
+
+// Aurora containers closing immediately after a list item without a blank line
+const listClosedContainerTree = {
+  type: 'root',
+  children: [
+    { type: 'paragraph', children: [{ type: 'text', value: ':::details Summary title\nIntro' }] },
+    {
+      type: 'list',
+      children: [
+        { type: 'listItem', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'First bullet' }] }] },
+        { type: 'listItem', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'Last bullet\n:::' }] }] },
+      ],
+    },
+  ],
+}
+remarkAurora()(listClosedContainerTree)
+assert.equal(listClosedContainerTree.children.length, 1)
+assert.equal(listClosedContainerTree.children[0].data.hName, 'details')
+assert.equal(listClosedContainerTree.children[0].children[2].children[1].children[0].children[0].value, 'Last bullet')
+
+// On-demand math detection, Shiki directives, code-group, and static offline Mermaid SVG
+assert.equal(hasMathBlocks('Plain text with `$HOME` and\n```sh\necho $1 $2\n```'), false)
+assert.equal(hasMathBlocks('Inline formula $E = mc^2$ in prose'), true)
+assert.equal(hasMathBlocks('Display block:\n$$\n\\int_0^1 x^2 dx\n$$'), true)
+
+const extractedDiff = extractCodeDirectives([
+  'const a = 1 // [!code --]',
+  'const a = 2 // [!code ++] [!code focus]',
+  'const keep = "[!code ++]"',
+].join('\n'))
+assert.equal(extractedDiff.hasFocusedLines, true)
+assert.deepEqual(extractedDiff.lineClasses.get(1), ['diff-remove'])
+assert.deepEqual(extractedDiff.lineClasses.get(2), ['diff-add', 'focused-line'])
+assert.equal(extractedDiff.lineClasses.get(3), undefined)
+assert.ok(!extractedDiff.cleanedCode.includes('// [!code'))
+assert.equal(parseFenceMetadata('title="a.ts" collapse=18').properties['data-code-collapse'], '18')
+assert.equal(parseFenceMetadata('expand').properties['data-code-expand'], '')
+
+const flowSvg = renderStaticMermaidSvg('flowchart LR\n  A["Markdown"] --> B["Static SVG"]')
+const seqSvg = renderStaticMermaidSvg('sequenceDiagram\n  participant A as 读者\n  participant B as 静态页\n  A->>B: 请求 HTML')
+assert.ok(flowSvg?.startsWith('<svg') && flowSvg.includes('Static SVG'))
+assert.ok(seqSvg?.startsWith('<svg') && seqSvg.includes('请求 HTML'))
+
+const codeGroupTree = {
+  type: 'root',
+  children: [
+    { type: 'paragraph', children: [{ type: 'text', value: ':::code-group' }] },
+    { type: 'code', lang: 'bash', meta: 'title="pnpm"', value: 'pnpm dev' },
+    { type: 'code', lang: 'bash', meta: 'title="npm"', value: 'npm run dev' },
+    { type: 'paragraph', children: [{ type: 'text', value: ':::' }] },
+  ],
+}
+remarkAurora()(codeGroupTree)
+assert.equal(codeGroupTree.children.length, 1)
+assert.ok(codeGroupTree.children[0].data.hProperties.className.includes('aurora-code-group'))
 
 console.log(`Verified ${fixture.length} legacy title-hash cases and provider identity modes`)

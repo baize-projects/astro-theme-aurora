@@ -6,6 +6,7 @@ export {
   countWords,
   excerptFromBody,
   hasCodeBlocks,
+  hasMathBlocks,
   hasMermaidBlocks,
   readingMinutes,
   sanitizeMarkdownForShare,

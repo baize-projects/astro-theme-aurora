@@ -44,6 +44,9 @@ export function parseFenceMetadata(raw: string, totalLines = MAX_SUPPORTED_LINE)
   if (quoted) properties['data-code-title'] = quoted[1] || quoted[2] || quoted[3]
   const hasLineNumbers = /\b(?:line-numbers|lineNumbers|ln)\b/i.test(raw)
   if (hasLineNumbers) properties['data-line-numbers'] = ''
+  if (/\bexpand\b/i.test(raw)) properties['data-code-expand'] = ''
+  const collapse = /\bcollapse(?:=(\d{1,4}))?\b/i.exec(raw)
+  if (collapse) properties['data-code-collapse'] = collapse[1] || ''
   const highlight = /\{([\d, -]+)\}/.exec(raw)
   const spec = highlight ? highlight[1].replace(/\s+/g, '') : ''
   if (spec) properties['data-highlight-lines'] = spec
@@ -54,7 +57,68 @@ export function parseFenceMetadata(raw: string, totalLines = MAX_SUPPORTED_LINE)
   }
 }
 
+export interface ExtractedCodeDirectives {
+  cleanedCode: string
+  lineClasses: Map<number, string[]>
+  hasFocusedLines: boolean
+}
+
+const TRAILING_DIRECTIVE_COMMENT = /[ \t]*(?:(?:\/\/|#|--)[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)|\/\*[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)\*\/|<!--[ \t]*((?:\[!code[ \t]+(?:\+\+|--|focus|warning|error)\][ \t]*)+)-->)[ \t]*$/i
+const SINGLE_DIRECTIVE_TOKEN = /\[!code[ \t]+(\+\+|--|focus|warning|error)\]/gi
+
+const DIRECTIVE_CLASS_MAP: Record<string, string> = {
+  '++': 'diff-add',
+  '--': 'diff-remove',
+  focus: 'focused-line',
+  warning: 'warning-line',
+  error: 'error-line',
+}
+
+export function extractCodeDirectives(source: string): ExtractedCodeDirectives {
+  const rawLines = source.split('\n')
+  const lineClasses = new Map<number, string[]>()
+  let hasFocusedLines = false
+
+  const cleanedLines = rawLines.map((line, index) => {
+    const match = TRAILING_DIRECTIVE_COMMENT.exec(line)
+    if (!match) return line
+    const payload = match[1] || match[2] || match[3] || ''
+    const classes: string[] = []
+    SINGLE_DIRECTIVE_TOKEN.lastIndex = 0
+    let tokenMatch: RegExpExecArray | null
+    while ((tokenMatch = SINGLE_DIRECTIVE_TOKEN.exec(payload)) !== null) {
+      const key = tokenMatch[1].toLowerCase()
+      const cls = DIRECTIVE_CLASS_MAP[key]
+      if (cls && !classes.includes(cls)) classes.push(cls)
+      if (key === 'focus') hasFocusedLines = true
+    }
+    if (classes.length > 0) lineClasses.set(index + 1, classes)
+    return line.slice(0, match.index)
+  })
+
+  return {
+    cleanedCode: cleanedLines.join('\n'),
+    lineClasses,
+    hasFocusedLines,
+  }
+}
+
 const contextCache = new WeakMap<object, ParsedFenceMetadata | null>()
+const directiveCache = new WeakMap<object, ExtractedCodeDirectives>()
+
+function appendClass(properties: Record<string, unknown>, extraClasses: readonly string[]) {
+  if (extraClasses.length === 0) return
+  const existing = properties.class
+  const current = Array.isArray(existing)
+    ? existing.map(String)
+    : typeof existing === 'string' && existing
+      ? existing.split(/\s+/)
+      : []
+  for (const cls of extraClasses) {
+    if (!current.includes(cls)) current.push(cls)
+  }
+  properties.class = current.join(' ')
+}
 
 function resolveContextMeta(ctx: { options: { meta?: { __raw?: string } }; source?: string }): ParsedFenceMetadata | null {
   if (contextCache.has(ctx)) return contextCache.get(ctx) ?? null
@@ -69,24 +133,34 @@ function resolveContextMeta(ctx: { options: { meta?: { __raw?: string } }; sourc
   return parsed
 }
 
-/** Preserve the most common legacy fence metadata while keeping Shiki as the sole highlighter. */
+/** Preserve legacy fence metadata and line-level `[!code ++/--/focus]` directives with Shiki. */
 export const shikiAuroraTransformer: NonNullable<ShikiConfig['transformers']>[number] = {
   name: 'aurora-fence-metadata',
+  preprocess(code) {
+    if (!code.includes('[!code')) return code
+    const extracted = extractCodeDirectives(code)
+    directiveCache.set(this.meta || this, extracted)
+    return extracted.cleanedCode
+  },
   pre(node) {
     const parsed = resolveContextMeta(this)
     if (parsed) Object.assign(node.properties, parsed.properties)
+    const directives = directiveCache.get(this.meta || this)
+    if (directives?.hasFocusedLines) {
+      appendClass(node.properties, ['has-focused-lines'])
+    }
   },
   line(node, lineNumber) {
     const parsed = resolveContextMeta(this)
-    if (!parsed) return
-    if (parsed.hasLineNumbers) node.properties['data-line'] = String(lineNumber)
-    if (parsed.highlightedLines.has(lineNumber)) {
-      const existing = node.properties.class
-      node.properties.class = Array.isArray(existing)
-        ? [...existing, 'highlighted-line']
-        : typeof existing === 'string' && existing
-          ? `${existing} highlighted-line`
-          : 'line highlighted-line'
+    const directives = directiveCache.get(this.meta || this)
+    const extraClasses: string[] = []
+    if (parsed?.hasLineNumbers) node.properties['data-line'] = String(lineNumber)
+    if (parsed?.highlightedLines.has(lineNumber)) extraClasses.push('highlighted-line')
+    const lineDirs = directives?.lineClasses.get(lineNumber)
+    if (lineDirs) extraClasses.push(...lineDirs)
+    if (extraClasses.length > 0) {
+      if (!node.properties.class) node.properties.class = 'line'
+      appendClass(node.properties, extraClasses)
     }
   },
 }
