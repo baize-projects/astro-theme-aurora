@@ -148,14 +148,14 @@ export function createDiaChatSession(deps: DiaChatSessionDeps): DiaChatSession {
       pathname: routeAtSend,
     })
     const reactiveTurn = deps.turns.value[deps.turns.value.length - 1]
-    deps.isGenerating.value = true
-    deps.onSelectExpression('loading')
-    await deps.onScrollToBottom()
-
     const controller = new AbortController()
     activeAbort = controller
+    deps.isGenerating.value = true
+    deps.onSelectExpression('loading')
 
     try {
+      await deps.onScrollToBottom()
+      if (controller.signal.aborted) return
       const locale = deps.getLocale()
       const ai = deps.getAiSettings()
       const context = extractPageContext(deps.getDocument(), locale)
@@ -184,8 +184,14 @@ export function createDiaChatSession(deps: DiaChatSessionDeps): DiaChatSession {
       }
     } finally {
       reactiveTurn.pending = false
-      deps.isGenerating.value = false
-      activeAbort = null
+      if (controller.signal.aborted && !reactiveTurn.content.trim() && !reactiveTurn.reasoning?.trim()) {
+        const idx = deps.turns.value.indexOf(reactiveTurn)
+        if (idx !== -1) deps.turns.value.splice(idx, 1)
+      }
+      if (activeAbort === controller) {
+        deps.isGenerating.value = false
+        activeAbort = null
+      }
       await deps.onScrollToBottom()
     }
   }

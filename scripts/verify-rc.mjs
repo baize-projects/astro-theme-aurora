@@ -22,6 +22,9 @@ import { wrapOgTitleLines } from '../src/lib/og-card.ts'
 import { renderChatMarkdown } from '../src/lib/dia/chat-markdown.ts'
 import { resolveDiaLocale } from '../src/lib/dia/copy.ts'
 import { buildDiaSystemPrompt, parseSseDelta } from '../src/lib/dia/ai-client.ts'
+import { createDiaChatSession } from '../src/lib/dia/chat-session.ts'
+import { whaleCopy } from '../src/lib/dia/copy.ts'
+import { stepSearchSelection } from '../src/lib/search-helpers.ts'
 import { createDevKatexMiddleware, resolveKatexAsset } from './dev-katex-assets.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL('../tests/fixtures/legacy-title-hash.json', import.meta.url), 'utf8'))
@@ -542,5 +545,103 @@ createDevKatexMiddleware()(
 )
 assert.equal(blockedStatus, 404)
 assert.equal(nextCalled, false, 'invalid request inside /_astro/katex/ namespace must not fall through to Vite')
+
+// Review Round 3 — P1-01: Aborted streaming chat turn removes empty ghost bubble and never clobbers an immediate follow-up stream
+{
+  const origFetch = globalThis.fetch
+  let resolveSecondFetch
+  let callIndex = 0
+  globalThis.fetch = (_url, init) => {
+    callIndex += 1
+    if (callIndex === 1) {
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => {
+          const abortErr = new Error('Aborted')
+          abortErr.name = 'AbortError'
+          reject(abortErr)
+        })
+      })
+    }
+    return new Promise((resolve) => {
+      resolveSecondFetch = resolve
+    })
+  }
+  try {
+    const turns = { value: [] }
+    const isGenerating = { value: false }
+    const fakeDoc = {
+      title: 'Test Page',
+      querySelector: () => null,
+    }
+    const session = createDiaChatSession({
+      turns,
+      isGenerating,
+      getLocale: () => 'zh-CN',
+      getCopy: () => whaleCopy['zh-CN'],
+      getConfiguredTips: () => [],
+      getAiSettings: () => ({ enabled: true, endpoint: 'https://ai.example/v1/chat/completions', model: 'test' }),
+      isAiOnline: () => true,
+      getDocument: () => fakeDoc,
+      onSelectExpression: () => {},
+      onRewardRice: () => {},
+      onScrollToBottom: () => {},
+    })
+    const firstPromise = session.sendPrompt('第一问', '/post/a/')
+    await Promise.resolve()
+    session.stopGeneration()
+    const secondPromise = session.sendPrompt('第二问', '/post/a/')
+    await firstPromise
+    assert.equal(isGenerating.value, true, 'first aborted request finally must not clobber active second request isGenerating')
+    assert.equal(
+      turns.value.filter((t) => t.role === 'assistant' && !t.pending && !t.content).length,
+      0,
+      'aborted pre-token assistant turn must not remain as an empty ghost bubble',
+    )
+    resolveSecondFetch({
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: async () => ({ choices: [{ message: { content: '正常回复' } }] }),
+    })
+    await secondPromise
+    assert.equal(isGenerating.value, false)
+    assert.equal(turns.value[turns.value.length - 1].content, '正常回复')
+  } finally {
+    globalThis.fetch = origFetch
+  }
+}
+
+// Review Round 3 — P1-03, P2-01 & P2-02: HTML5 quote-aware share sanitizer, search ArrowUp initial wrap, and SVG <image> CN CDN guard
+const trickyShareHtml = [
+  '<img src="x"onerror="alert(1)">',
+  '<a title="x"href="javascript:alert(1)">link1</a>',
+  '<svg><a xlink:href="javascript:alert(1)">link2</a><set attributeName="href" to="javascript:alert(1)"/></svg>',
+  '<a title="1 > 0" onclick="alert(1)" href="javascript:alert(1)">link3</a>',
+].join('\n')
+const cleanedTrickyShare = sanitizeMarkdownForShare(trickyShareHtml)
+assert.doesNotMatch(cleanedTrickyShare, /(?:javascript:|onerror|onclick|<set\b)/i)
+assert.ok(cleanedTrickyShare.includes('<a title="1 > 0" href="#">link3</a>'))
+assert.ok(cleanedTrickyShare.includes('<a xlink:href="#">link2</a>'))
+
+assert.equal(stepSearchSelection(-1, 5, 1), 0)
+assert.equal(stepSearchSelection(-1, 5, -1), 4)
+
+const svgCdnImageTree = {
+  type: 'root',
+  children: [
+    {
+      type: 'element',
+      tagName: 'svg',
+      properties: {},
+      children: [
+        { type: 'element', tagName: 'image', properties: { href: 'https://cdn.jsdelivr.net/npm/x.png', 'xlink:href': 'https://unpkg.com/y.png' }, children: [] },
+        { type: 'element', tagName: 'a', properties: { href: 'https://cdn.jsdelivr.net/npm/pkg' }, children: [] },
+      ],
+    },
+  ],
+}
+rehypeSecurity({ cdnMode: 'cn' })(svgCdnImageTree)
+assert.equal(svgCdnImageTree.children[0].children[0].properties.href, undefined, 'SVG <image href> to restricted CDN must be blocked in CN mode')
+assert.equal(svgCdnImageTree.children[0].children[0].properties['xlink:href'], undefined, 'SVG <image xlink:href> to restricted CDN must be blocked in CN mode')
+assert.equal(svgCdnImageTree.children[0].children[1].properties.href, 'https://cdn.jsdelivr.net/npm/pkg', 'passive <a> link remains allowed')
 
 console.log(`Verified ${fixture.length} legacy title-hash cases and provider identity modes`)

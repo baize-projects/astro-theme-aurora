@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import type { AuroraMessages } from '../lib/i18n'
 import type { SearchResultItem } from '../lib/search-client'
 
@@ -30,6 +30,17 @@ const emit = defineEmits<{
 }>()
 
 const searchInput = ref<HTMLInputElement>()
+const resultsRef = ref<HTMLElement>()
+
+watch(
+  () => props.selectedIndex,
+  async (idx) => {
+    if (idx < 0) return
+    await nextTick()
+    const items = resultsRef.value?.querySelectorAll<HTMLElement>('.search-result')
+    items?.[idx]?.scrollIntoView?.({ block: 'nearest' })
+  },
+)
 
 function focusInput() {
   searchInput.value?.focus()
@@ -85,7 +96,7 @@ defineExpose({ focusInput })
     <p v-if="props.loading" class="search-state">{{ props.messages.searching }}</p>
     <p v-else-if="props.error" class="search-state">{{ props.error }}</p>
 
-    <div class="search-results" aria-live="polite">
+    <div ref="resultsRef" class="search-results" aria-live="polite">
       <a
         v-for="(result, index) in props.results"
         :key="result.url"

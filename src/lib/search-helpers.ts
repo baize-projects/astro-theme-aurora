@@ -54,6 +54,7 @@ export function clearStoredRecentSearches(): void {
 
 export function stepSearchSelection(currentIndex: number, total: number, delta: 1 | -1): number {
   if (total <= 0) return -1
+  if (currentIndex < 0) return delta > 0 ? 0 : total - 1
   return (currentIndex + delta + total) % total
 }
 

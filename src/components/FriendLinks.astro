@@ -6,6 +6,8 @@ import Comments from './Comments.astro'
 import FriendLinksActionsIsland from '../islands/FriendLinksActionsIsland.vue'
 import CodeCopyIsland from '../islands/CodeCopyIsland.vue'
 import LightboxIsland from '../islands/LightboxIsland.vue'
+import MermaidIsland from '../islands/MermaidIsland.vue'
+import RichEmbedIsland from '../islands/RichEmbedIsland.vue'
 import { demoLinks, isDemoBuild } from '../lib/showcase'
 import { messagesFor, type AuroraLocale } from '../lib/i18n'
 import { config } from '../lib/config'
@@ -31,7 +33,12 @@ const renderedPage = linksPage ? await render(linksPage) : undefined
 const PageContent = renderedPage?.Content
 const pageBody = linksPage?.body || ''
 const hasCode = linksPage ? hasCodeBlocks(pageBody) : false
+const hasMermaid = linksPage ? /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*mermaid\b/im.test(pageBody) : false
+const hasEmbeds = linksPage ? /:::[ \t]*(?:youtube|bilibili|codepen)\b/i.test(pageBody) : false
 const hasImages = linksPage ? /!\[[^\]]*\]\([^)]*\)|<img\b/i.test(pageBody) : false
+const hasProseEnhancements = Boolean(
+  linksPage && (hasCode || (renderedPage?.headings.length ?? 0) > 0 || /\[\^[^\]]+\]/.test(pageBody)),
+)
 const showComments = Boolean((linksPage?.data.comments ?? true) && config.comments.enabled)
 const defaultLinksUid = legacyUid('Links', 'page')
 const commentId = linksPage?.data.commentId || (locale === 'en' ? (linksPage?.data.legacyUid || defaultLinksUid) : `${linksPage?.data.legacyUid || defaultLinksUid}:${locale}`)
@@ -108,8 +115,10 @@ const commentPath = normalizeRoutePath(linksPage?.data.commentPath || canonicalP
   {PageContent && (
     <div id="link-apply" class="links-apply-section">
       <div class="post-html"><PageContent /></div>
-      {hasCode && <CodeCopyIsland client:load messages={messages} />}
-      {hasImages && <LightboxIsland client:load messages={messages} />}
+      {hasProseEnhancements && <CodeCopyIsland client:load messages={messages} collapseLines={config.article.code.collapseLines} />}
+      {hasMermaid && <MermaidIsland client:idle cdnMode={config.siteMeta.cdn} />}
+      {hasEmbeds && <RichEmbedIsland client:idle loadLabel={messages.loadEmbed} />}
+      {(hasImages || hasMermaid) && <LightboxIsland client:load messages={messages} />}
     </div>
   )}
   {showComments && (

@@ -180,10 +180,12 @@ function visit(nodes: HNode[], blockPublicCdn: boolean, inShikiPre = false, inFo
           if (!cleaned) delete node.properties[key]
           else node.properties[key] = Array.isArray(value) ? cleaned.split(', ') : cleaned
         } else if (urlProperties.has(normalized)) {
+          const isAutoLoad = autoLoadUrlProperties.has(normalized)
+            || ((normalized === 'href' || normalized === 'xlinkhref') && /^(?:image|feimage|use)$/i.test(node.tagName || ''))
           if (
             typeof value !== 'string'
             || !safeUrl(value)
-            || (blockPublicCdn && autoLoadUrlProperties.has(normalized) && isRestrictedPublicCdnUrl(value))
+            || (blockPublicCdn && isAutoLoad && isRestrictedPublicCdnUrl(value))
           ) {
             delete node.properties[key]
           }

@@ -292,7 +292,8 @@ test('DaFeiYu mascot, code-group tabs, 28-line code folding, Zen mode, footnote 
   await zenBtn.click()
   await expect(page.locator('html')).not.toHaveAttribute('data-zen', 'true')
 
-  // 5. Footnote hover popover + aria-describedby + click auto-hide
+  // 5. Footnote hover popover + aria-describedby + unique tooltip DOM id + click auto-hide
+  await expect(page.locator('#aurora-footnote-tooltip')).toHaveCount(1)
   const fnRef = page.locator('.post-html a[data-footnote-ref]').first()
   await fnRef.scrollIntoViewIfNeeded()
   await fnRef.hover()

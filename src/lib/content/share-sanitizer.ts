@@ -3,17 +3,70 @@ export interface SanitizeMarkdownOptions {
   baseUrl?: string
 }
 
+const REMOVED_PAIRED_TAGS = new Set([
+  'applet',
+  'button',
+  'foreignobject',
+  'form',
+  'frameset',
+  'iframe',
+  'object',
+  'option',
+  'script',
+  'select',
+  'style',
+  'textarea',
+])
+
+const REMOVED_STANDALONE_TAGS = new Set([
+  ...REMOVED_PAIRED_TAGS,
+  'animate',
+  'animatemotion',
+  'animatetransform',
+  'base',
+  'embed',
+  'frame',
+  'input',
+  'link',
+  'meta',
+  'portal',
+  'set',
+])
+
+const FORBIDDEN_EXPORT_ATTRS = new Set([
+  'srcdoc',
+  'ping',
+  'form',
+  'formaction',
+  'formmethod',
+  'formenctype',
+  'formtarget',
+  'formnovalidate',
+])
+
+const URL_EXPORT_ATTRS = new Set([
+  'action',
+  'cite',
+  'href',
+  'poster',
+  'src',
+  'xlinkhref',
+])
+
 function normalizeExportTargetUrl(rawUrl: string, options: SanitizeMarkdownOptions): string {
   const unwrapped = rawUrl.startsWith('<') && rawUrl.endsWith('>') ? rawUrl.slice(1, -1).trim() : rawUrl.trim()
   const controlStripped = unwrapped.replace(/[\u0000-\u0020\u007f]+/g, '')
   if (!controlStripped) return rawUrl
+  if (controlStripped.startsWith('//') || controlStripped.startsWith('/\\')) {
+    return rawUrl.startsWith('<') ? '<#>' : '#'
+  }
   if (/^[a-z][a-z\d+.-]*:/i.test(controlStripped)) {
     if (!/^(?:https?:|mailto:|tel:)/i.test(controlStripped)) {
       return rawUrl.startsWith('<') ? '<#>' : '#'
     }
     return rawUrl
   }
-  if (controlStripped.startsWith('/') && !controlStripped.startsWith('//') && options.origin) {
+  if (controlStripped.startsWith('/') && options.origin) {
     const cleanBase = options.baseUrl && options.baseUrl !== '/'
       ? `/${options.baseUrl.replace(/^\/+|\/+$/g, '')}`
       : ''
@@ -29,24 +82,190 @@ function normalizeExportTargetUrl(rawUrl: string, options: SanitizeMarkdownOptio
   return rawUrl
 }
 
-function sanitizeProseSegment(segment: string, options: SanitizeMarkdownOptions): string {
-  const withoutDangerousBlocks = segment
-    .replace(/<(script|style|iframe|object|form|frameset|applet)\b[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<(?:script|style|iframe|object|embed|link|meta|base|form|input|textarea|frame|frameset|applet|portal)\b[^>]*\/?>/gi, '')
+function findTagEndRespectingQuotes(source: string, fromIndex: number): number {
+  let quote = ''
+  for (let i = fromIndex; i < source.length; i += 1) {
+    const ch = source[i]
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '>') {
+      return i
+    }
+  }
+  return -1
+}
 
-  // Sanitize remaining raw HTML opening tags
-  const cleanedHtmlTags = withoutDangerousBlocks.replace(/<([a-z][a-z0-9-]*)(\s[^>]*?)?(\/?)>/gi, (_full, tag: string, attrs: string | undefined, selfClose: string) => {
-    if (!attrs) return `<${tag}${selfClose}>`
-    const cleanedAttrs = attrs
-      .replace(/\s+(?:on[a-z]+|srcdoc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/(\s+(?:href|src|poster|action|formaction|cite)\s*=\s*)(["'])([^"']*)\2/gi, (_m, prefix: string, quote: string, urlVal: string) => {
-        return `${prefix}${quote}${normalizeExportTargetUrl(urlVal, options)}${quote}`
-      })
-      .replace(/(\s+(?:href|src|poster|action|formaction|cite)\s*=\s*)([^\s"'>]+)/gi, (_m, prefix: string, urlVal: string) => {
-        return `${prefix}"${normalizeExportTargetUrl(urlVal, options)}"`
-      })
-    return `<${tag}${cleanedAttrs}${selfClose}>`
-  })
+function stripDangerousPairedBlocks(segment: string): string {
+  const out: string[] = []
+  let cursor = 0
+
+  while (cursor < segment.length) {
+    const lt = segment.indexOf('<', cursor)
+    if (lt === -1) {
+      out.push(segment.slice(cursor))
+      break
+    }
+    const nameMatch = /^<([A-Za-z][A-Za-z0-9:-]*)(?=[\s/>])/.exec(segment.slice(lt))
+    if (!nameMatch) {
+      out.push(segment.slice(cursor, lt + 1))
+      cursor = lt + 1
+      continue
+    }
+    const tagLower = nameMatch[1].toLowerCase()
+    if (!REMOVED_PAIRED_TAGS.has(tagLower)) {
+      out.push(segment.slice(cursor, lt + 1))
+      cursor = lt + 1
+      continue
+    }
+    const openEnd = findTagEndRespectingQuotes(segment, lt + 1 + nameMatch[1].length)
+    if (openEnd === -1) {
+      out.push(segment.slice(cursor))
+      break
+    }
+    out.push(segment.slice(cursor, lt))
+    const selfClosed = /\/\s*>$/.test(segment.slice(lt, openEnd + 1))
+    if (selfClosed) {
+      cursor = openEnd + 1
+      continue
+    }
+    const closeRegex = new RegExp(`<\\/${tagLower}\\s*>`, 'gi')
+    closeRegex.lastIndex = openEnd + 1
+    const closeMatch = closeRegex.exec(segment)
+    cursor = closeMatch ? closeMatch.index + closeMatch[0].length : openEnd + 1
+  }
+
+  return out.join('')
+}
+
+function sanitizeTagAttributes(rawAttrs: string, options: SanitizeMarkdownOptions): string {
+  const parts: string[] = []
+  let i = 0
+  const len = rawAttrs.length
+
+  while (i < len) {
+    while (i < len && /\s/.test(rawAttrs[i])) i += 1
+    if (i >= len) break
+
+    const nameStart = i
+    while (i < len && !/[\s"'=<>`/]/.test(rawAttrs[i])) i += 1
+    if (i === nameStart) {
+      i += 1
+      continue
+    }
+    const attrName = rawAttrs.slice(nameStart, i)
+    const normalizedKey = attrName.replace(/[-:]/g, '').toLowerCase()
+
+    let lookahead = i
+    while (lookahead < len && /\s/.test(rawAttrs[lookahead])) lookahead += 1
+
+    let hasValue = false
+    let quote = '"'
+    let attrVal = ''
+
+    if (lookahead < len && rawAttrs[lookahead] === '=') {
+      hasValue = true
+      i = lookahead + 1
+      while (i < len && /\s/.test(rawAttrs[i])) i += 1
+      if (i < len && (rawAttrs[i] === '"' || rawAttrs[i] === "'")) {
+        quote = rawAttrs[i]
+        i += 1
+        const valStart = i
+        while (i < len && rawAttrs[i] !== quote) i += 1
+        attrVal = rawAttrs.slice(valStart, i)
+        if (i < len && rawAttrs[i] === quote) i += 1
+      } else {
+        const valStart = i
+        while (i < len && !/[\s"'=<>`]/.test(rawAttrs[i])) i += 1
+        attrVal = rawAttrs.slice(valStart, i)
+      }
+    }
+
+    if (normalizedKey.startsWith('on') || FORBIDDEN_EXPORT_ATTRS.has(normalizedKey)) {
+      continue
+    }
+
+    if (URL_EXPORT_ATTRS.has(normalizedKey)) {
+      const safeVal = hasValue ? normalizeExportTargetUrl(attrVal, options) : '#'
+      parts.push(` ${attrName}=${quote}${safeVal}${quote}`)
+    } else if (hasValue) {
+      parts.push(` ${attrName}=${quote}${attrVal}${quote}`)
+    } else {
+      parts.push(` ${attrName}`)
+    }
+  }
+
+  return parts.join('')
+}
+
+function sanitizeRemainingHtmlTags(segment: string, options: SanitizeMarkdownOptions): string {
+  const out: string[] = []
+  let cursor = 0
+
+  while (cursor < segment.length) {
+    const lt = segment.indexOf('<', cursor)
+    if (lt === -1) {
+      out.push(segment.slice(cursor))
+      break
+    }
+    const headMatch = /^<(\/?)([A-Za-z][A-Za-z0-9:-]*)(?=[\s/>])/.exec(segment.slice(lt))
+    if (!headMatch) {
+      out.push(segment.slice(cursor, lt + 1))
+      cursor = lt + 1
+      continue
+    }
+
+    const isClosing = headMatch[1] === '/'
+    const tagName = headMatch[2]
+    const tagLower = tagName.toLowerCase()
+    const afterNameIdx = lt + headMatch[0].length
+    const gt = findTagEndRespectingQuotes(segment, afterNameIdx)
+    if (gt === -1) {
+      out.push(segment.slice(cursor))
+      break
+    }
+
+    out.push(segment.slice(cursor, lt))
+    cursor = gt + 1
+
+    if (REMOVED_STANDALONE_TAGS.has(tagLower)) {
+      continue
+    }
+    if (isClosing) {
+      out.push(`</${tagName}>`)
+      continue
+    }
+
+    let innerSlice = segment.slice(afterNameIdx, gt)
+    let selfClose = ''
+    let inQuote = ''
+    let lastNonSpaceIdx = -1
+    for (let k = 0; k < innerSlice.length; k += 1) {
+      const ch = innerSlice[k]
+      if (inQuote) {
+        if (ch === inQuote) inQuote = ''
+      } else if (ch === '"' || ch === "'") {
+        inQuote = ch
+      } else if (!/\s/.test(ch)) {
+        lastNonSpaceIdx = k
+      }
+    }
+    if (lastNonSpaceIdx !== -1 && innerSlice[lastNonSpaceIdx] === '/') {
+      selfClose = '/'
+      innerSlice = innerSlice.slice(0, lastNonSpaceIdx)
+    }
+
+    const cleanedAttrs = sanitizeTagAttributes(innerSlice, options)
+    out.push(`<${tagName}${cleanedAttrs}${selfClose}>`)
+  }
+
+  return out.join('')
+}
+
+function sanitizeProseSegment(segment: string, options: SanitizeMarkdownOptions): string {
+  const withoutDangerousBlocks = stripDangerousPairedBlocks(segment)
+  const cleanedHtmlTags = sanitizeRemainingHtmlTags(withoutDangerousBlocks, options)
 
   // Sanitize Markdown inline links/images: [label](url "title")
   const cleanedInlineLinks = cleanedHtmlTags.replace(
