@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## [3.1.0] - 2026-12-13
+
+### DeepSeek-chan & Dia companion (`dia`)
+
+- Added dual mascot modes under `dia.mascot`: `whale` (DeepSeek-chan "DaFeiYu" Cubism 4 Live2D WebGL stage with 9 expressions, bust/full camera framing toggle, persistent white-rice feeding counter, and minimize/restore pill) and `classic` (Aurora floating gradient orb with cursor-tracking eyes).
+- Added `DiaChatDrawer`, a page-context-aware streaming AI reading assistant supporting OpenAI-compatible SSE (`dia.ai.endpoint` and `dia.ai.model`), collapsible reasoning/thought blocks (`reasoning` / `reasoning_content`), route-scoped conversation history, and Chinese-default persona resolution (`dia.locale`).
+- Added custom static portrait override (`dia.avatar`), custom Cubism 4 model descriptor support (`dia.live2d_url`), automatic `prefers-reduced-motion` handling, mobile viewport hiding, and zero-external-request fallback in `site_meta.cdn: cn` mode.
+
+### Extended Markdown, code & diagram pipeline
+
+- Added `:::code-group` accessible multi-tab code blocks, Shiki line-level comment directives (`[!code ++]`, `[!code --]`, `[!code focus]`, `[!code warning]`, `[!code error]`) stripped cleanly before copy, and smart long-code auto-collapsing (`article.code.collapse_lines`, plus per-fence `collapse=N` and `expand` flags).
+- Added five-color GitHub Alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), `:::details` collapsible containers, hover/focus accessible footnote popovers, `.media-gallery` grids, and SVG/diagram-zoomable `LightboxIsland`.
+- Added zero-dependency build-time static SVG rendering (`mermaid-lite`) for `flowchart`/`graph` and `sequenceDiagram` blocks (working offline, without JavaScript, and in `site_meta.cdn: cn`), paired with lazy Mermaid v11 client upgrades in `en` mode.
+- Added privacy-friendly click-to-load media embed cards (`:::youtube`, `:::bilibili`, `:::codepen`) that disable external iframes automatically in `site_meta.cdn: cn` mode.
+
+### Reading experience, community pages & SEO/AI discovery
+
+- Added Zen focus reading mode (`article.zen_mode` header toggle, `Alt + Z` shortcut, and Dia drawer control) and Astro `<ClientRouter />` View Transitions (`theme.view_transitions`) keeping Dia and Analytics islands persistent across navigations.
+- Added `ArticleShareBarIsland` (Copy Link, base-resolved Copy Markdown, AI Summary prompt copy + ChatGPT/Claude/Perplexity launchers, zero-dependency offline Reed-Solomon SVG QR code popover, native Web Share, X/Weibo links) and multi-method `sponsor` popovers.
+- Added multi-part `series` / `seriesOrder` chapter navigation, client-side `outdated_notice` banners, tag/category/series-scored `related_posts`, and code-safe prose `copy_protection`.
+- Added `/moments/` microblog (`moments`), `/links/` hexagonal avatar wall with Random Visit and `#link-apply` page integration, multi-author profiles (`authors`, `/authors/<slug>/`), 52-week `ContributionHeatmap` on `/archives/`, `menu.custom` dropdowns, multi-column `footer_links`, 18 built-in SVG social icons, 8 bundled `shiki.theme` options, `injects` (`head_css` / `scripts`), DNT/GPC-aware `analytics` (Umami, Plausible, Cloudflare), and `busuanzi`.
+- Added Traditional Chinese (`zh-TW`, `/tw/`) locale routing alongside `en` and `zh-CN`, `site.multi_language`, IANA `site.timezone`, build-time `1200×630` `/og/<slug>.svg` OpenGraph cards (`seo.auto_og_image`), `/llms.txt` and `/llms-full.txt` AI discovery endpoints (`seo.llms_txt`), `.html` / `.htm` / `index.htm` legacy permalink redirects, and strict zero-external-origin `site_meta.cdn: cn` validation across all configured assets, media, and comment endpoints.
+
+### Documentation & architecture
+
+- Decoupled config schemas, loaders, Remark/Rehype transforms, Dia engine modules, and modular CSS stylesheets for single-responsibility maintainability.
+- Rewrote and completed all 71 English and Chinese VitePress documentation pages (`docs-site/en/**` and `docs-site/cn/**`) and synchronized bilingual root `README.md` / `README.zh-CN.md`.
+
 ## [3.0.1] - 2026-10-05
 
 ### Asset delivery

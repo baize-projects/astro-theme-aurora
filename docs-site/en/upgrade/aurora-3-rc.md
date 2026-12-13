@@ -1,6 +1,6 @@
 # Aurora 3 Architecture, Release Notes & Verification
 
-This page documents Aurora 3.0's static-first engineering architecture, third-party redistribution audit pipeline, and pre-release verification suite (`3.0.0` → `3.0.1`). For detailed user-facing change logs across versions, see `CHANGELOG.md` in the repository root.
+This page documents Aurora 3.0's static-first engineering architecture, third-party redistribution audit pipeline, and pre-release verification suite (`3.0.0` → `3.1.0`). For detailed user-facing change logs across versions, see `CHANGELOG.md` in the repository root.
 
 ---
 

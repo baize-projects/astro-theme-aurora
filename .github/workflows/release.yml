@@ -1,0 +1,98 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing v* tag to publish (e.g. v3.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22.x
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Extract release notes and verify version parity
+        id: meta
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          VERSION="${TAG#v}"
+          node -e '
+            const fs = require("node:fs");
+            const version = process.argv[1];
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            if (pkg.version !== version) {
+              throw new Error(`Tag v${version} does not match package.json version ${pkg.version}`);
+            }
+            const changelog = fs.readFileSync("CHANGELOG.md", "utf8");
+            const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const headerRe = new RegExp(`^## \\[${escaped}\\][^\\n]*$|^## ${escaped}[^\\n]*$`, "m");
+            const match = headerRe.exec(changelog);
+            if (!match) {
+              throw new Error(`Missing ## [${version}] section in CHANGELOG.md`);
+            }
+            const rest = changelog.slice(match.index + match[0].length);
+            const nextHeader = rest.search(/^## (?:\[|\d)/m);
+            const body = (nextHeader === -1 ? rest : rest.slice(0, nextHeader)).trim();
+            const footer = `\n\n---\n\nThe repository package remains \`private: true\` (distributed via GitHub source archives rather than npm).\n`;
+            fs.writeFileSync(".release-notes.md", `${body}${footer}\n`, "utf8");
+          ' "$VERSION"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" == *"-"* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify build, documentation, and licenses
+        run: |
+          pnpm check
+          pnpm build
+          pnpm test
+          pnpm docs:build
+          pnpm test:docs
+          pnpm test:readme
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          TITLE="Aurora ${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file .release-notes.md
+          else
+            EXTRA_ARGS=()
+            if [ "$PRERELEASE" = "true" ]; then
+              EXTRA_ARGS+=(--prerelease)
+            fi
+            gh release create "$TAG" --title "$TITLE" --notes-file .release-notes.md "${EXTRA_ARGS[@]}"
+          fi
+          rm -f .release-notes.md
